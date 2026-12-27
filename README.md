@@ -11,16 +11,31 @@ Built with Python, Flask and SQLite. No JavaScript framework, no build step.
 ## Features
 
 - **Monthly overview** – carry-over from the previous month, income, expenses and the amount still available.
-  Transactions are grouped by day with a daily balance. Single days can be collapsed and expanded.
+  Every day is a card with its bookings, a daily total and a daily balance. Single days (or all at once) can be
+  collapsed and expanded; a folded day shows how many bookings it holds, and the app remembers which days
+  you folded, also the next time you open it.
   The calendar button jumps straight to any month or year.
+- **Booking details and notes** – every booking and every occurrence of a series has a detail page
+  (including an optional note); edit and delete start from there.
+- **Sub-bookings** – split a booking or a series into up to 25 parts, each with description, category,
+  optional note and amount (e.g. an insurance debit of 61.73 € made up of several policies). The main page keeps
+  showing one booking. In the monthly and yearly category overviews the parts count in their own category and
+  the rest stays in the main category. The parts may not add up to more than the main booking.
+- **Safety question** – if you add, delete or change the amount of a booking dated yesterday or earlier and
+  that changes the balance, a popup asks for confirmation ("Ja, Buchung durchführen" / "Nein, Buchung nicht durchführen").
+  Moving a booking to another day is not asked. The question can be switched off in the menu; then deleting a
+  past booking shows the usual browser confirmation instead.
 - **New booking** – its own page with an *expense / income* switch. Clicking the date field opens the calendar.
 - **Remembers your position** – after editing or deleting a booking you land at the same spot in the list.
-- **Category suggestions** – known categories are suggested while typing. The × next to a suggestion removes
+- **Category suggestions** – known categories are suggested while typing, selectable with arrow keys and Enter. The × next to a suggestion removes
   that category everywhere. The bookings stay, only the category is cleared.
 - **Category overviews** per month and per year. Click a booking to edit it, and you return to the overview.
 - **Investment overview** per month and per year: every category containing "Investment"
-  (any capitalisation, e.g. "Investment ETF"), income and expenses alike.
-- **Recurring transactions** – monthly, every 3 months, half-yearly or yearly, with an optional end date.
+  (any capitalisation, e.g. "Investment ETF"), income and expenses alike. Amounts are shown neutrally,
+  without plus/minus signs or red/green colours.
+- **Recurring transactions** – listed as *limited* and *unlimited* (limited ones in the category "Ratenzahlung" get their own list;
+  finished ones are hidden but still counted in the totals). Each series has a payments page (series without end date: per year,
+  merging series and bookings with the same name and note). Rhythms: monthly, every 3 months, half-yearly or yearly, with an optional end date.
   Booking days that don't exist in short months (e.g. the 31st) move to the end of the month.
 - **Edit a whole series** – change description, amount, rhythm, start and end date, including unlimited ↔ limited.
   A preview shows the effect. Changing rhythm or start resets individually adjusted occurrences,
@@ -30,7 +45,8 @@ Built with Python, Flask and SQLite. No JavaScript framework, no build step.
 - **Drag & drop** – move a booking to another day or month by dragging it.
 - **Installable as an app (PWA)** – on the phone via *Add to Home Screen*, on the desktop via the install icon
   in the address bar. Pages always come fresh from the server; only styles and icons are cached.
-- **Menu** – navigation lives behind the menu icon (three bars) at the top left.
+- **Menu** – navigation lives behind the menu icon (three bars) at the top left. It also holds the switches for
+  dark mode, daily totals, daily balances and the safety question (stored in the browser).
 - **Day counter (optional)** – shows the days until the 30th of the month in the header, only for accounts in
   `DAY_TIMER_USERS` (`main.py`, default `EugenStefke`). Invisible for everyone else.
 - **Multiple user accounts** – every account only sees its own data.
@@ -134,8 +150,8 @@ PythonAnywhere and your local machine use separate databases.
 | `finance.py` | Pure calculation logic: amounts, months, recurring dates, monthly summary |
 | `set_password.py` | CLI: create an account or reset a password |
 | `reset_demo.py` | CLI: create/reset the demo account |
-| `templates/`, `static/` | Jinja templates (incl. reusable `_category_field.html`, `_kategorie_liste.html`), CSS, icons |
-| `static/*.js` | Small framework-free scripts: `categories.js` (suggestions, remove category), `menu.js`, `collapse-days.js`, `scroll-memory.js`, `month-picker.js`, `category-pages.js` |
+| `templates/`, `static/` | Jinja templates (incl. reusable `_category_field.html`, `_kategorie_liste.html`; `detail.html` booking details, `bestaetigung.html` safety question, `series_payments.html`), CSS, icons |
+| `static/*.js` | Small framework-free scripts: `categories.js` (suggestions, remove category), `menu.js`, `collapse-days.js` (fold days, remembered in the browser), `scroll-memory.js`, `month-picker.js`, `category-pages.js`, `move-entry.js` (drag & drop) |
 | `static/manifest.webmanifest`, `static/sw.js` | PWA: app manifest and service worker (served from `/`) |
 | `tests/` | pytest suite |
 

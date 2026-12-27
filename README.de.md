@@ -11,18 +11,33 @@ Gebaut mit Python, Flask und SQLite. Kein JavaScript-Framework, kein Build-Schri
 ## Funktionen
 
 - **Auswertung:** Übertrag aus dem Vormonat, Einnahmen, Ausgaben und der Betrag, der noch verfügbar ist.
-  Die Buchungen sind nach Tagen gruppiert, mit Tagessaldo. Einzelne Tage lassen sich ein- und ausklappen.
+  Jeder Tag ist eine Karte mit seinen Buchungen, Tagessumme und Tagessaldo. Einzelne Tage (oder alle auf einmal)
+  lassen sich ein- und ausklappen. Ein eingeklappter Tag zeigt die Zahl seiner Buchungen, und die App merkt sich,
+  welche Tage eingeklappt sind, auch beim nächsten Öffnen.
   Über das Kalender-Symbol springst du direkt in einen beliebigen Monat oder ein Jahr.
+- **Detailansicht und Notizen:** Jede Buchung und jeder Termin einer Serie hat eine Detailseite (mit optionaler Notiz),
+  von dort aus bearbeitest oder löschst du.
+- **Unterbuchungen:** Eine Buchung oder Serie lässt sich in bis zu 25 Teile aufteilen, jeweils mit Beschreibung,
+  Kategorie, optionaler Notiz und Betrag (z. B. ein Versicherungsbeitrag von 61,73 €, der aus mehreren Versicherungen besteht).
+  Auf der Hauptseite bleibt es eine einzelne Buchung. In der Monats- und Jahresauswertung zählen die Teile in ihrer
+  eigenen Kategorie, der Rest bleibt in der Hauptkategorie. Die Teile dürfen zusammen nicht mehr als die Hauptbuchung betragen.
+- **Sicherheitsabfrage:** Wer eine Buchung von gestern oder früher neu anlegt, löscht oder im Betrag ändert und damit den
+  Kontostand verändert, bekommt ein Popup mit „Ja, Buchung durchführen“ / „Nein, Buchung nicht durchführen“.
+  Das Verschieben auf einen anderen Tag wird nicht abgefragt. Die Abfrage lässt sich im Menü abschalten, dann erscheint
+  beim Löschen einer vergangenen Buchung die gewohnte Browser-Rückfrage.
 - **Neue Buchung:** eigene Seite mit Umschalter *Ausgabe / Einnahme*. Ein Klick ins Datumsfeld öffnet den Kalender.
 - **Merkt sich die Position:** Nach dem Bearbeiten oder Löschen einer Buchung landest du wieder genau dort
   in der Liste, wo du warst.
-- **Kategorien mit Vorschlägen:** Beim Tippen werden bekannte Kategorien vorgeschlagen. Mit dem ×
+- **Kategorien mit Vorschlägen:** Beim Tippen werden bekannte Kategorien vorgeschlagen, auswählbar mit Pfeiltasten und Enter. Mit dem ×
   neben einem Vorschlag entfernst du eine Kategorie überall. Die Buchungen bleiben erhalten, nur die Kategorie wird geleert.
 - **Kategorien-Übersichten** pro Monat und pro Jahr. Ein Klick auf eine Buchung öffnet sie zum Bearbeiten
   und führt danach zurück in die Übersicht.
 - **Investment-Übersicht** pro Monat und pro Jahr: Alle Kategorien, die „Investment“ enthalten
-  (Groß-/Kleinschreibung egal, z. B. „Investment ETF“), Einnahmen wie Ausgaben.
-- **Daueraufträge:** monatlich, alle 3 Monate, halbjährlich oder jährlich, optional mit Enddatum.
+  (Groß-/Kleinschreibung egal, z. B. „Investment ETF“), Einnahmen wie Ausgaben. Beträge werden neutral angezeigt,
+  ohne Plus/Minus und ohne Rot/Grün.
+- **Daueraufträge:** getrennt nach *begrenzt* und *unbegrenzt* (begrenzte der Kategorie „Ratenzahlung“ haben eine eigene Liste,
+  beendete werden nicht mehr gelistet, zählen aber in den Summen). Jede Serie hat eine Zahlungsseite (ohne Enddatum pro Jahr,
+  mit Zusammenfassung von Serien und Buchungen mit gleichem Namen und gleicher Notiz). Rhythmus: monatlich, alle 3 Monate, halbjährlich oder jährlich, optional mit Enddatum.
   Gibt es den Buchungstag in einem kurzen Monat nicht (z. B. den 31.), rutscht die Buchung aufs Monatsende.
 - **Ganze Serie bearbeiten:** Bezeichnung, Betrag, Rhythmus, Start- und Enddatum ändern, auch von unbegrenzt
   auf begrenzt und zurück. Eine Vorschau zeigt die Auswirkung. Änderungen an Rhythmus oder Start setzen
@@ -32,7 +47,8 @@ Gebaut mit Python, Flask und SQLite. Kein JavaScript-Framework, kein Build-Schri
 - **Drag & Drop:** Buchungen per Ziehen auf einen anderen Tag oder Monat verschieben.
 - **Als App installierbar (PWA):** auf dem Handy über *Zum Startbildschirm hinzufügen*, am PC über das
   Installieren-Symbol in der Adressleiste. Seiten kommen immer frisch vom Server, nur Styles und Icons werden zwischengespeichert.
-- **Menü:** Die Navigation steckt hinter dem Menü-Symbol (drei Striche) oben links.
+- **Menü:** Die Navigation steckt hinter dem Menü-Symbol (drei Striche) oben links. Dort sitzen auch die Schalter für
+  Darkmode, Tagessumme, Tagessaldo und die Sicherheitsabfrage (im Browser gespeichert).
 - **Tageszähler (optional):** Zeigt in der Kopfzeile die Tage bis zum 30. des Monats, nur für die Konten in
   `DAY_TIMER_USERS` (`main.py`, standardmäßig `EugenStefke`). Für andere Konten bleibt er unsichtbar.
 - **Mehrere Benutzerkonten:** Jedes Konto sieht nur seine eigenen Daten.
@@ -136,8 +152,8 @@ Auf PythonAnywhere und lokal liegen getrennte Datenbanken.
 | `finance.py` | Reine Rechenlogik: Beträge, Monate, Termine von Serien, Auswertung |
 | `set_password.py` | Kommandozeile: Konto anlegen oder Passwort zurücksetzen |
 | `reset_demo.py` | Kommandozeile: Demo-Konto anlegen oder zurücksetzen |
-| `templates/`, `static/` | Jinja-Templates (u. a. `_category_field.html`, `_kategorie_liste.html` als wiederverwendete Bausteine), CSS, Icons |
-| `static/*.js` | Kleine Skripte ohne Framework: `categories.js` (Vorschläge, Kategorie entfernen), `menu.js`, `collapse-days.js`, `scroll-memory.js`, `month-picker.js`, `category-pages.js` |
+| `templates/`, `static/` | Jinja-Templates (u. a. `_category_field.html`, `_kategorie_liste.html` als wiederverwendete Bausteine, `detail.html` Buchungsdetails, `bestaetigung.html` Sicherheitsabfrage, `series_payments.html`), CSS, Icons |
+| `static/*.js` | Kleine Skripte ohne Framework: `categories.js` (Vorschläge, Kategorie entfernen), `menu.js`, `collapse-days.js` (Tage einklappen, im Browser gemerkt), `scroll-memory.js`, `month-picker.js`, `category-pages.js`, `move-entry.js` (Drag & Drop) |
 | `static/manifest.webmanifest`, `static/sw.js` | PWA: App-Manifest und Service Worker (werden unter `/` ausgeliefert) |
 | `tests/` | pytest-Tests |
 
