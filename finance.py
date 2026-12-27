@@ -412,3 +412,115 @@ def month_summary(transactions, recurring, month: str, overrides=()) -> dict:
         "entries": entries,
         "day_balances": day_balances,
     }
+
+
+# --- Search ------------------------------------------------------------------------
+
+def all_entries(transactions, recurring, overrides, last_date: str) -> list:
+    """Every booking and every series occurrence up to `last_date`, newest first.
+
+    Entries carry `is_recurring`; series ones also `number` (their `id` is the series id).
+    """
+    entries = [{**dict(t), "is_recurring": False} for t in transactions if t["datum"] <= last_date]
+    for r in recurring:
+        limit = None
+        if not r["end_datum"]:
+            months = month_index(month_of(last_date)) - _start_index(r)
+            limit = max(months, 0) // r["intervall_monate"] + 1 + len(overrides)
+        for e in all_occurrences(r, overrides, limit):
+            if e["datum"] <= last_date:
+                entries.append({**e, "is_recurring": True})
+    entries.sort(key=lambda e: (e["datum"], e["id"]), reverse=True)
+    return entries
+
+
+def search_entries(entries, subs, query: str) -> list:
+    """Entries whose description, category or note contains `query` (any capitalisation).
+
+    A sub-booking of an entry counts as well. If only sub-bookings match, the entry is returned with
+    their amount and `hit_subs` (their descriptions), because only that part was searched for.
+    Without a query all entries are returned.
+    """
+    words = [w for w in query.casefold().split() if w]
+
+    def hit(*texts):
+        text = " ".join(t or "" for t in texts).casefold()
+        return all(w in text for w in words)
+
+    result = []
+    for e in entries:
+        if hit(e["beschreibung"], e["kategorie"], e["notiz"]):
+            result.append({**e, "hit_subs": []})
+            continue
+        own = subs.get(("serie" if e["is_recurring"] else "buchung", e["id"]), [])
+        found = [s for s in own if hit(s["beschreibung"], s["kategorie"], s["notiz"])]
+        if found:
+            result.append({**e, "betrag_cent": sum(s["betrag_cent"] for s in found),
+                           "hit_subs": [s["beschreibung"] for s in found]})
+    return result
+
+
+# --- Budgets -----------------------------------------------------------------------
+
+BUDGET_WARNING_PERCENT = 80
+
+
+def budget_rows(cat_expenses, budgets):
+    """Budget status per category for one month.
+
+    `cat_expenses` comes from `category_totals(entries, EXPENSE)`, `budgets` are rows with
+    `kategorie` and `betrag_cent`. Categories match regardless of capitalisation.
+    Returns (with_budget, without_budget):
+    - with_budget: [{kategorie, budget, spent, rest, percent, state}] with the fullest first;
+      state is "ok", "warn" (from 80 %) or "over"
+    - without_budget: [{kategorie, spent}] spending in categories that have no budget
+    """
+    spent: dict[str, int] = {}
+    names: dict[str, str] = {}
+    for c in cat_expenses:
+        key = c["kategorie"].strip().casefold()
+        spent[key] = spent.get(key, 0) + c["betrag_cent"]
+        names.setdefault(key, c["kategorie"])
+    budgeted = set()
+    with_budget = []
+    for b in budgets:
+        key = b["kategorie"].strip().casefold()
+        budgeted.add(key)
+        used = spent.get(key, 0)
+        percent = round(used / b["betrag_cent"] * 100)
+        state = "over" if used > b["betrag_cent"] else "warn" if percent >= BUDGET_WARNING_PERCENT else "ok"
+        with_budget.append({"kategorie": b["kategorie"], "budget": b["betrag_cent"], "spent": used,
+                            "rest": b["betrag_cent"] - used, "percent": percent, "state": state})
+    with_budget.sort(key=lambda r: (-r["percent"], r["kategorie"].casefold()))
+    without = [{"kategorie": names[k], "spent": v} for k, v in spent.items() if k not in budgeted]
+    without.sort(key=lambda r: (-r["spent"], r["kategorie"].casefold()))
+    return with_budget, without
+
+
+# --- Change history -----------------------------------------------------------------
+
+CHANGE_LABELS = {
+    "datum": "Datum", "beschreibung": "Beschreibung", "kategorie": "Kategorie", "notiz": "Notiz",
+    "betrag_cent": "Betrag", "typ": "Art", "intervall_monate": "Rhythmus",
+    "start_datum": "Startdatum", "end_datum": "Enddatum",
+}
+
+
+def _change_text(key, value) -> str:
+    if value in (None, ""):
+        return "–"
+    if key == "betrag_cent":
+        return format_eur(value)
+    if key in ("datum", "start_datum", "end_datum"):
+        return format_date(value)
+    if key == "typ":
+        return "Einnahme" if value == INCOME else "Ausgabe"
+    if key == "intervall_monate":
+        return rhythm_label(value)
+    return str(value)
+
+
+def changes(old: dict, new: dict) -> list[tuple[str, str, str]]:
+    """[(label, old text, new text)] for every value that differs between two states."""
+    return [(CHANGE_LABELS[k], _change_text(k, old.get(k)), _change_text(k, new.get(k)))
+            for k in CHANGE_LABELS if k in old and k in new and old[k] != new[k]]

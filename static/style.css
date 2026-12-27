@@ -966,3 +966,42 @@ html.hell .warn-titel { color: #b7791f; }
 .tag-anzahl { display: none; margin-left: 0.2rem; font-weight: 400; }
 .tag.eingeklappt .tag-anzahl { display: inline; }
 .kat-liste li.aktiv { background: var(--karte2); box-shadow: inset 0 0 0 1px var(--primaer); }
+
+/* Search page */
+.suche-form { margin: 0.6rem 0 1rem; }
+.suche-form input[type=search] { width: 100%; box-sizing: border-box; font: inherit; padding: 0.6rem 0.8rem; border-radius: 12px; border: 1px solid var(--rand); background: var(--karte2); color: inherit; margin-top: 0.3rem; }
+.suche-filter { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.6rem; }
+.suche-filter select { font: inherit; padding: 0.5rem 0.6rem; border-radius: 12px; border: 1px solid var(--rand); background: var(--karte2); color: inherit; }
+.suche-liste { margin-top: 0.8rem; }
+mark { background: rgba(255, 200, 60, 0.35); color: inherit; border-radius: 3px; padding: 0 2px; }
+
+/* Budget page */
+.budget-liste { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.8rem; }
+.budget-zeile { border: 1px solid var(--rand); border-radius: 16px; padding: 0.7rem 0.85rem; }
+.budget-kopf { display: flex; justify-content: space-between; gap: 0.6rem; font-weight: 600; }
+.budget-zahlen { font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+.budget-balken-wrap { height: 8px; border-radius: 4px; background: var(--karte2); margin: 0.45rem 0 0.35rem; overflow: hidden; }
+.budget-balken { height: 100%; border-radius: 4px; background: var(--primaer); }
+.budget-balken.warn { background: #d9a406; }
+.budget-balken.over { background: var(--minus); }
+.budget-fuss { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.3rem; }
+.budget-aendern { display: flex; gap: 0.4rem; align-items: center; }
+.budget-aendern input, .budget-neu input { font: inherit; padding: 0.4rem 0.6rem; border-radius: 10px; border: 1px solid var(--rand); background: var(--karte2); color: inherit; box-sizing: border-box; }
+.budget-aendern input { width: 6.5rem; }
+.budget-neu { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.budget-neu input[name=kategorie] { flex: 1 1 10rem; }
+.budget-neu input[name=betrag] { flex: 1 1 8rem; }
+.budget-fuss { margin-top: 0.5rem; }
+.btn.gefahr-text { color: var(--minus); }
+
+/* Change history */
+.verlauf-filter { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.8rem 0; }
+.verlauf-liste { display: flex; flex-direction: column; gap: 0.5rem; }
+.verlauf-eintrag { border: 1px solid var(--rand); border-radius: 16px; padding: 0.6rem 0.85rem; }
+.verlauf-kopf { display: flex; justify-content: space-between; gap: 0.6rem; align-items: baseline; }
+.verlauf-tag { display: inline-block; font-size: 0.7rem; padding: 0.1rem 0.5rem; border-radius: 6px; margin-right: 0.45rem; background: var(--karte2); font-weight: 600; }
+.verlauf-tag.neu { color: var(--plus); }
+.verlauf-tag.loeschen { color: var(--minus); }
+.verlauf-diff { margin-top: 0.25rem; }
+.verlauf-alt { color: var(--gedimmt); text-decoration: line-through; }
+.verlauf-aktion { margin-top: 0.45rem; }

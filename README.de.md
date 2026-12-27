@@ -32,6 +32,13 @@ Gebaut mit Python, Flask und SQLite. Kein JavaScript-Framework, kein Build-Schri
   neben einem Vorschlag entfernst du eine Kategorie überall. Die Buchungen bleiben erhalten, nur die Kategorie wird geleert.
 - **Kategorien-Übersichten** pro Monat und pro Jahr. Ein Klick auf eine Buchung öffnet sie zum Bearbeiten
   und führt danach zurück in die Übersicht.
+- **Suche:** Findet Buchungen, Zahlungen von Serien und Unterbuchungen nach Beschreibung, Kategorie oder Notiz
+  (Treffer sind markiert), filterbar nach Einnahme/Ausgabe und Jahr, mit den Summen aller Treffer.
+- **Budgets:** Pro Kategorie ein Monatsbudget festlegen. Die Budgetseite zeigt den verbrauchten Teil pro Monat als Balken
+  (gelb ab 80 %, rot bei Überschreitung) und listet Ausgaben in Kategorien ohne Budget. Budgets lassen sich ändern und löschen.
+- **Änderungsverlauf:** Jedes Anlegen, Ändern, Verschieben und Löschen (Buchungen, Serien, einzelne Termine, Unterbuchungen,
+  Budgets, entfernte Kategorien) wird 12 Monate lang protokolliert. Änderungen an einzelnen Buchungen lassen sich rückgängig
+  machen oder wiederherstellen (nur solange die Buchung seitdem nicht erneut geändert wurde, auch hier greift die Sicherheitsabfrage).
 - **Investment-Übersicht** pro Monat und pro Jahr: Alle Kategorien, die „Investment“ enthalten
   (Groß-/Kleinschreibung egal, z. B. „Investment ETF“), Einnahmen wie Ausgaben. Beträge werden neutral angezeigt,
   ohne Plus/Minus und ohne Rot/Grün.
@@ -152,7 +159,7 @@ Auf PythonAnywhere und lokal liegen getrennte Datenbanken.
 | `finance.py` | Reine Rechenlogik: Beträge, Monate, Termine von Serien, Auswertung |
 | `set_password.py` | Kommandozeile: Konto anlegen oder Passwort zurücksetzen |
 | `reset_demo.py` | Kommandozeile: Demo-Konto anlegen oder zurücksetzen |
-| `templates/`, `static/` | Jinja-Templates (u. a. `_category_field.html`, `_kategorie_liste.html` als wiederverwendete Bausteine, `detail.html` Buchungsdetails, `bestaetigung.html` Sicherheitsabfrage, `series_payments.html`), CSS, Icons |
+| `templates/`, `static/` | Jinja-Templates (u. a. `_category_field.html`, `_kategorie_liste.html` als wiederverwendete Bausteine, `detail.html` Buchungsdetails, `bestaetigung.html` Sicherheitsabfrage, `series_payments.html`, `search.html`, `budget.html`, `history.html`), CSS, Icons |
 | `static/*.js` | Kleine Skripte ohne Framework: `categories.js` (Vorschläge, Kategorie entfernen), `menu.js`, `collapse-days.js` (Tage einklappen, im Browser gemerkt), `scroll-memory.js`, `month-picker.js`, `category-pages.js`, `move-entry.js` (Drag & Drop) |
 | `static/manifest.webmanifest`, `static/sw.js` | PWA: App-Manifest und Service Worker (werden unter `/` ausgeliefert) |
 | `tests/` | pytest-Tests |

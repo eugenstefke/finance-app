@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_icons.html" import chevron_left, chevron_right %}
+{% block title %}Budget {{ month | month_name }} · Finanzen{% endblock %}
+
+{% block content %}
+<h1 class="seitentitel">Budget</h1>
+<p class="gedimmt klein" style="margin:0.2rem 0 0">Monatsbudget pro Kategorie, verglichen mit den Ausgaben des gewählten Monats.</p>
+
+<div class="monatsnav">
+  <a class="pfeil" href="{{ url_for('budget', month=prev_month) }}" title="Vormonat" aria-label="Vormonat">{{ chevron_left() }}</a>
+  <h2 class="monats-h"><span class="monatsname">{{ month | month_name }}</span></h2>
+  <a class="pfeil" href="{{ url_for('budget', month=next_month) }}" title="Nächster Monat" aria-label="Nächster Monat">{{ chevron_right() }}</a>
+</div>
+{% if not is_current %}
+  <p style="text-align:center;margin:0.2rem 0 0"><a class="btn klein" href="{{ url_for('budget') }}">Zum aktuellen Monat</a></p>
+{% endif %}
+
+{% set back = request.full_path.rstrip('?') %}
+
+{% if with_budget %}
+<section class="chips chips-zwei">
+  <div class="chip"><span class="label">Budget gesamt</span><span class="wert">{{ budget_total | eur }}</span></div>
+  <div class="chip"><span class="label">Davon verbraucht</span><span class="wert">{{ spent_total | eur }}</span></div>
+</section>
+
+<section class="budget-liste">
+  {% for r in with_budget %}
+  <div class="budget-zeile">
+    <div class="budget-kopf">
+      <span class="budget-name">{{ r.kategorie }}</span>
+      <span class="budget-zahlen">{{ r.spent | eur }} von {{ r.budget | eur }}</span>
+    </div>
+    <div class="budget-balken-wrap" title="{{ r.percent }}%"><div class="budget-balken {{ r.state }}" style="width: {{ [r.percent, 100] | min }}%"></div></div>
+    <p class="gedimmt klein" style="margin:0">{% if r.state == 'over' %}Über Budget um {{ (-r.rest) | eur }}{% else %}Noch {{ r.rest | eur }} übrig{% endif %} · {{ r.percent }} %</p>
+    <div class="budget-fuss">
+      <form method="post" action="{{ url_for('save_budget', zurueck=back) }}" class="budget-aendern">
+        {{ csrf_field() }}
+        <input type="hidden" name="kategorie" value="{{ r.kategorie }}">
+        <input type="text" name="betrag" inputmode="decimal" value="{{ r.budget | input_amount }}" aria-label="Neues Budget für {{ r.kategorie }}">
+        <button type="submit" class="btn klein">Ändern</button>
+      </form>
+      <form method="post" action="{{ url_for('save_budget', zurueck=back) }}" class="budget-aendern"
+            onsubmit="return confirm('Dieses Budget wirklich löschen?')">
+        {{ csrf_field() }}
+        <input type="hidden" name="kategorie" value="{{ r.kategorie }}">
+        <input type="hidden" name="betrag" value="">
+        <button type="submit" class="btn klein gefahr-text">Löschen</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% else %}
+<p class="gedimmt" style="text-align:center;margin-top:1.5rem">Noch kein Budget festgelegt.</p>
+{% endif %}
+
+{% if without_budget %}
+<h2 class="sektion-label" style="margin-top:1.4rem">Ausgaben ohne Budget</h2>
+<section class="budget-liste">
+  {% for r in without_budget %}
+  <form method="post" action="{{ url_for('save_budget', zurueck=back) }}" class="budget-zeile">
+    {{ csrf_field() }}
+    <input type="hidden" name="kategorie" value="{{ r.kategorie }}">
+    <div class="budget-kopf">
+      <span class="budget-name">{{ r.kategorie }}</span>
+      <span class="budget-zahlen">{{ r.spent | eur }}</span>
+    </div>
+    <div class="budget-fuss">
+      <span class="gedimmt klein">Kein Budget</span>
+      <span class="budget-aendern">
+        <input type="text" name="betrag" inputmode="decimal" placeholder="Budget" aria-label="Budget für {{ r.kategorie }}">
+        <button type="submit" class="btn klein">Festlegen</button>
+      </span>
+    </div>
+  </form>
+  {% endfor %}
+</section>
+{% endif %}
+
+<h2 class="sektion-label" style="margin-top:1.4rem">Budget für andere Kategorie</h2>
+<form method="post" action="{{ url_for('save_budget', zurueck=back) }}" class="budget-neu">
+  {{ csrf_field() }}
+  <input type="text" name="kategorie" list="budget-kategorien" placeholder="Kategorie" autocomplete="off" aria-label="Kategorie">
+  <datalist id="budget-kategorien">{% for name in category_names() %}<option value="{{ name }}">{% endfor %}</datalist>
+  <input type="text" name="betrag" inputmode="decimal" placeholder="Budget pro Monat" aria-label="Budget pro Monat">
+  <button type="submit" class="btn primaer">Festlegen</button>
+</form>
+<p class="gedimmt klein">Mit „Ändern“ setzt du einen neuen Betrag, mit „Löschen“ entfernst du das Budget. Unterbuchungen zählen in ihrer eigenen Kategorie.</p>
+{% endblock %}

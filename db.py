@@ -1,6 +1,7 @@
 """SQLite access of the finance app."""
 
 import calendar
+import json
 import sqlite3
 from pathlib import Path
 
@@ -70,6 +71,29 @@ CREATE TABLE IF NOT EXISTS users (
     benutzername  TEXT    NOT NULL UNIQUE,
     passwort_hash TEXT    NOT NULL,
     ist_demo      INTEGER NOT NULL DEFAULT 0
+);
+
+-- Monthly budget per category (only categories with a budget have a row)
+CREATE TABLE IF NOT EXISTS budgets (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL,
+    kategorie     TEXT    NOT NULL,
+    betrag_cent   INTEGER NOT NULL CHECK (betrag_cent > 0)
+);
+
+-- Change history: every change the user makes (kept for a limited time, see HISTORY_DAYS)
+CREATE TABLE IF NOT EXISTS verlauf (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL,
+    zeit          TEXT    NOT NULL,              -- YYYY-MM-DD HH:MM:SS (German time)
+    art           TEXT    NOT NULL,              -- buchung, serie, termin, unterbuchung, budget, kategorie
+    aktion        TEXT    NOT NULL,              -- neu, aendern, verschieben, loeschen, beenden, zurueck
+    ref_id        INTEGER,                       -- id of the changed row (for single bookings)
+    titel         TEXT    NOT NULL DEFAULT '',
+    info          TEXT    NOT NULL DEFAULT '',
+    alt           TEXT,                          -- JSON: state before
+    neu           TEXT,                          -- JSON: state after
+    rueckgaengig  INTEGER NOT NULL DEFAULT 0     -- 1 = already undone / restored
 );
 
 -- Times of failed logins (seconds since 1970), for the lock per username
@@ -196,12 +220,14 @@ def get_transaction(conn, uid, tid):
 
 
 def add_transaction(conn, uid, iso_date, description, category, note, amount_cents, kind):
-    conn.execute(
+    """Creates a booking and returns its id."""
+    cur = conn.execute(
         "INSERT INTO transactions (user_id, datum, beschreibung, kategorie, notiz, betrag_cent, typ)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)",
         (uid, iso_date, description, category, note, amount_cents, kind),
     )
     conn.commit()
+    return cur.lastrowid
 
 
 def update_transaction(conn, uid, tid, iso_date, description, category, note, amount_cents, kind):
@@ -270,7 +296,7 @@ def remove_category(conn, uid, name) -> None:
             marks = ", ".join("?" * len(spellings))
             conn.execute(f"UPDATE {table} SET kategorie = '' WHERE {owner} AND kategorie IN ({marks})",
                          (*params, *spellings))
-    conn.commit()
+    set_budget(conn, uid, name, None)
 
 
 def _insert_recurring(conn, uid, description, category, note, amount_cents, kind,
@@ -285,9 +311,10 @@ def _insert_recurring(conn, uid, description, category, note, amount_cents, kind
 
 def add_recurring(conn, uid, description, category, note, amount_cents, kind,
                   interval_months, start_date, end_date):
-    _insert_recurring(conn, uid, description, category, note, amount_cents, kind, interval_months,
-                      int(start_date[8:10]), start_date, end_date)
+    rid = _insert_recurring(conn, uid, description, category, note, amount_cents, kind, interval_months,
+                            int(start_date[8:10]), start_date, end_date)
     conn.commit()
+    return rid
 
 
 def get_recurring(conn, uid, rid):
@@ -513,6 +540,91 @@ def delete_sub(conn, uid, sid):
     conn.commit()
 
 
+# --- Change history ----------------------------------------------------------------
+
+HISTORY_DAYS = 365
+TRANSACTION_FIELDS = ("datum", "beschreibung", "kategorie", "notiz", "betrag_cent", "typ")
+
+
+def transaction_state(row) -> dict:
+    """The values of a booking that matter for the history and for undoing a change."""
+    return {k: row[k] for k in TRANSACTION_FIELDS}
+
+
+def log_change(conn, uid, now, art, action, title, old=None, new=None, info="", ref_id=None):
+    """Writes one history entry; `now` is "YYYY-MM-DD HH:MM:SS". Entries older than a year are dropped."""
+    conn.execute(
+        "INSERT INTO verlauf (user_id, zeit, art, aktion, ref_id, titel, info, alt, neu)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (uid, now, art, action, ref_id, title, info,
+         None if old is None else json.dumps(old, ensure_ascii=False),
+         None if new is None else json.dumps(new, ensure_ascii=False)))
+    cutoff = f"{int(now[:4]) - 1}{now[4:]}"      # one year back (HISTORY_DAYS)
+    conn.execute("DELETE FROM verlauf WHERE user_id = ? AND zeit < ?", (uid, cutoff))
+    conn.commit()
+
+
+def history(conn, uid, limit=300):
+    return conn.execute("SELECT * FROM verlauf WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+                        (uid, limit)).fetchall()
+
+
+def get_history_entry(conn, uid, lid):
+    return conn.execute("SELECT * FROM verlauf WHERE id = ? AND user_id = ?", (lid, uid)).fetchone()
+
+
+def can_restore(conn, uid, entry) -> bool:
+    """May this entry of a single booking still be undone?
+
+    Only if the booking is exactly as the change left it (otherwise a newer change would be overwritten).
+    A deleted booking can always be brought back.
+    """
+    if entry["art"] != "buchung" or entry["rueckgaengig"] or entry["aktion"] == "zurueck":
+        return False
+    if entry["aktion"] == "loeschen":
+        return True
+    current = get_transaction(conn, uid, entry["ref_id"])
+    return current is not None and transaction_state(current) == json.loads(entry["neu"])
+
+
+def restore_transaction(conn, uid, entry) -> int:
+    """Undoes a change of a single booking: created -> delete it, changed or moved -> old values back,
+    deleted -> create it again (with its sub-bookings). Returns the id of the booking afterwards."""
+    old = json.loads(entry["alt"]) if entry["alt"] else None
+    tid = entry["ref_id"]
+    if entry["aktion"] == "neu":
+        delete_transaction(conn, uid, tid)
+    elif entry["aktion"] in ("aendern", "verschieben"):
+        update_transaction(conn, uid, tid, *(old[k] for k in TRANSACTION_FIELDS))
+    elif entry["aktion"] == "loeschen":
+        tid = add_transaction(conn, uid, *(old[k] for k in TRANSACTION_FIELDS))
+        for s in old.get("unterbuchungen", []):
+            add_sub(conn, uid, "buchung", tid, s["beschreibung"], s["kategorie"], s["betrag_cent"], s["notiz"])
+    conn.execute("UPDATE verlauf SET rueckgaengig = 1 WHERE id = ? AND user_id = ?", (entry["id"], uid))
+    conn.commit()
+    return tid
+
+
+# --- Budgets ------------------------------------------------------------------------
+
+def all_budgets(conn, uid):
+    return conn.execute("SELECT * FROM budgets WHERE user_id = ? ORDER BY kategorie COLLATE NOCASE",
+                        (uid,)).fetchall()
+
+
+def set_budget(conn, uid, category, amount_cents):
+    """Sets the monthly budget of a category; None removes it. Spelling differences in
+    upper/lower case or surrounding spaces count as the same category."""
+    key = category.strip().casefold()
+    for row in all_budgets(conn, uid):
+        if row["kategorie"].strip().casefold() == key:
+            conn.execute("DELETE FROM budgets WHERE id = ?", (row["id"],))
+    if amount_cents:
+        conn.execute("INSERT INTO budgets (user_id, kategorie, betrag_cent) VALUES (?, ?, ?)",
+                     (uid, category.strip(), amount_cents))
+    conn.commit()
+
+
 # --- User accounts ----------------------------------------------------------------
 
 def get_user(conn, uid):
@@ -570,5 +682,7 @@ def delete_user_data(conn, uid):
                  " (SELECT id FROM recurring WHERE user_id = ?)", (uid,))
     conn.execute("DELETE FROM recurring WHERE user_id = ?", (uid,))
     conn.execute("DELETE FROM unterbuchungen WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM budgets WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM verlauf WHERE user_id = ?", (uid,))
     conn.execute("DELETE FROM transactions WHERE user_id = ?", (uid,))
     conn.commit()

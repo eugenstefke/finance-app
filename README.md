@@ -30,6 +30,13 @@ Built with Python, Flask and SQLite. No JavaScript framework, no build step.
 - **Category suggestions** – known categories are suggested while typing, selectable with arrow keys and Enter. The × next to a suggestion removes
   that category everywhere. The bookings stay, only the category is cleared.
 - **Category overviews** per month and per year. Click a booking to edit it, and you return to the overview.
+- **Search** – finds bookings, payments of recurring series and sub-bookings by description, category or note
+  (matches are highlighted), filterable by income/expense and year, with the totals of all hits.
+- **Budgets** – set a monthly budget per category. The budget page shows the used part per month as a bar
+  (yellow from 80 %, red when exceeded) and lists spending in categories without a budget. Budgets can be changed and deleted.
+- **Change history** – every create, change, move and delete (bookings, series, single occurrences, sub-bookings, budgets,
+  removed categories) is recorded for 12 months. Changes to single bookings can be undone or restored
+  (only while the booking has not been changed again; the safety question applies here too).
 - **Investment overview** per month and per year: every category containing "Investment"
   (any capitalisation, e.g. "Investment ETF"), income and expenses alike. Amounts are shown neutrally,
   without plus/minus signs or red/green colours.
@@ -150,7 +157,7 @@ PythonAnywhere and your local machine use separate databases.
 | `finance.py` | Pure calculation logic: amounts, months, recurring dates, monthly summary |
 | `set_password.py` | CLI: create an account or reset a password |
 | `reset_demo.py` | CLI: create/reset the demo account |
-| `templates/`, `static/` | Jinja templates (incl. reusable `_category_field.html`, `_kategorie_liste.html`; `detail.html` booking details, `bestaetigung.html` safety question, `series_payments.html`), CSS, icons |
+| `templates/`, `static/` | Jinja templates (incl. reusable `_category_field.html`, `_kategorie_liste.html`; `detail.html` booking details, `bestaetigung.html` safety question, `series_payments.html`, `search.html`, `budget.html`, `history.html`), CSS, icons |
 | `static/*.js` | Small framework-free scripts: `categories.js` (suggestions, remove category), `menu.js`, `collapse-days.js` (fold days, remembered in the browser), `scroll-memory.js`, `month-picker.js`, `category-pages.js`, `move-entry.js` (drag & drop) |
 | `static/manifest.webmanifest`, `static/sw.js` | PWA: app manifest and service worker (served from `/`) |
 | `tests/` | pytest suite |

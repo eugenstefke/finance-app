@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Verlauf · Finanzen{% endblock %}
+
+{% block content %}
+<h1 class="seitentitel">Verlauf</h1>
+<p class="gedimmt klein" style="margin:0.2rem 0 0">Alle Änderungen der letzten 12 Monate. Einzelne Buchungen lassen sich zurücknehmen.</p>
+
+<nav class="verlauf-filter" aria-label="Filter">
+  <a class="btn klein {{ 'primaer' if not group }}" href="{{ url_for('history') }}">Alle</a>
+  <a class="btn klein {{ 'primaer' if group == 'neu' }}" href="{{ url_for('history', art='neu') }}">Angelegt</a>
+  <a class="btn klein {{ 'primaer' if group == 'aendern' }}" href="{{ url_for('history', art='aendern') }}">Geändert</a>
+  <a class="btn klein {{ 'primaer' if group == 'loeschen' }}" href="{{ url_for('history', art='loeschen') }}">Gelöscht</a>
+</nav>
+
+{% if entries %}
+<section class="verlauf-liste">
+  {% for e in entries %}
+  <article class="verlauf-eintrag">
+    <div class="verlauf-kopf">
+      <span><span class="verlauf-tag {{ e.group }}">{{ e.word }}</span><strong>{{ e.title }}</strong></span>
+      <span class="gedimmt klein">{{ e.time }}</span>
+    </div>
+    <div class="gedimmt klein">{{ e.area }}{% if e.info %} · {{ e.info }}{% endif %}</div>
+    {% for label, old, new in e.lines %}
+    <div class="verlauf-diff klein">{{ label }}: <span class="verlauf-alt">{{ old }}</span> → {{ new }}</div>
+    {% endfor %}
+    {% if e.can_restore %}
+    <form method="post" action="{{ url_for('restore_change', lid=e.id) }}" class="verlauf-aktion">
+      {{ csrf_field() }}
+      <button type="submit" class="btn klein">{{ e.button }}</button>
+    </form>
+    {% elif e.undone %}
+    <div class="gedimmt klein">Bereits zurückgenommen</div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% if entries | length >= limit %}<p class="gedimmt klein" style="text-align:center">Angezeigt werden die neuesten {{ limit }} Einträge.</p>{% endif %}
+{% else %}
+<p class="gedimmt" style="text-align:center;margin-top:2rem">Noch keine Einträge.</p>
+{% endif %}
+{% endblock %}

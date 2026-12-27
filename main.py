@@ -6,12 +6,15 @@ Start:       uv run main.py           ->   http://127.0.0.1:5000
 Online:      see PYTHONANYWHERE.md
 """
 
+import json
 import secrets
 import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from flask import Flask, abort, flash, g, redirect, render_template, request, send_from_directory, url_for
+
+from markupsafe import Markup, escape
 
 import auth
 import db
@@ -38,6 +41,35 @@ app.jinja_env.filters["date"] = fin.format_date
 app.jinja_env.filters["rhythm"] = fin.rhythm_label
 app.jinja_env.filters["occurrence_count"] = fin.occurrence_count
 app.jinja_env.globals["RHYTHMS"] = fin.RHYTHMS
+
+
+
+def _highlight(text, query):
+    """Text with the search words marked (`<mark>`); everything else is escaped."""
+    text = str(text or "")
+    words = sorted({w for w in (query or "").casefold().split() if w}, key=len, reverse=True)
+    if not words:
+        return escape(text)
+    spans = []
+    lower = text.casefold()
+    if len(lower) == len(text):
+        for w in words:
+            start = lower.find(w)
+            while start >= 0:
+                spans.append((start, start + len(w)))
+                start = lower.find(w, start + len(w))
+    out, pos = [], 0
+    for a, b in sorted(spans):
+        if a < pos:
+            continue
+        out.append(escape(text[pos:a]))
+        out.append(Markup("<mark>") + escape(text[a:b]) + Markup("</mark>"))
+        pos = b
+    out.append(escape(text[pos:]))
+    return Markup("").join(out)
+
+
+app.jinja_env.filters["highlight"] = _highlight
 
 db.init_app(app)
 auth.init_app(app)
@@ -91,7 +123,7 @@ def _parse_recurring(form):
 def _save_recurring(conn, form):
     """Creates a recurring transaction and reports what is being entered."""
     values = _parse_recurring(form)
-    db.add_recurring(conn, g.user["id"], *values)
+    rid = db.add_recurring(conn, g.user["id"], *values)
     entry = dict(zip(
         ("beschreibung", "kategorie", "notiz", "betrag_cent", "typ",
          "intervall_monate", "start_datum", "end_datum"), values))
@@ -104,6 +136,9 @@ def _save_recurring(conn, form):
     else:
         text += " eingetragen (ohne Enddatum)."
     flash(text, "ok")
+    _log("serie", "neu", entry["beschreibung"], new=_series_state({**entry, "end_datum": entry["end_datum"]}),
+         info=f"{fin.rhythm_label(entry['intervall_monate'])} ab {fin.format_date(entry['start_datum'])}"
+              f" · {fin.format_eur(entry['betrag_cent'])}", ref_id=rid)
     return entry
 
 
@@ -119,6 +154,33 @@ def _today() -> date:
         return datetime.now(ZoneInfo("Europe/Berlin")).date()
     except Exception:   # no time zone data (e.g. on Windows): the computer's own date
         return date.today()
+
+
+def _now() -> str:
+    """Current German time as "YYYY-MM-DD HH:MM:SS" (for the change history)."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _log(art, action, title, old=None, new=None, info="", ref_id=None):
+    """Writes an entry to the change history of the logged-in user."""
+    db.log_change(db.get_db(), g.user["id"], _now(), art, action, title, old, new, info, ref_id)
+
+
+_SERIES_KEYS = ("beschreibung", "kategorie", "notiz", "betrag_cent", "typ",
+                "intervall_monate", "start_datum", "end_datum")
+
+
+def _series_state(row) -> dict:
+    return {k: row[k] for k in _SERIES_KEYS}
+
+
+def _booking_info(state) -> str:
+    parts = [fin.format_date(state["datum"]), state["kategorie"], fin.format_eur(state["betrag_cent"])]
+    return " · ".join(p for p in parts if p)
 
 
 @app.context_processor
@@ -144,6 +206,7 @@ def delete_category():
     if not name:
         abort(400)
     db.remove_category(db.get_db(), g.user["id"], name)
+    _log("kategorie", "loeschen", name, info="Kategorie aus allen Buchungen entfernt")
     return "", 204
 
 
@@ -288,7 +351,9 @@ def new_transaction():
                               f"{values[1]} · {fin.format_date(values[0])[:6]}")
     if ask:
         return ask
-    db.add_transaction(db.get_db(), g.user["id"], *values)
+    tid = db.add_transaction(db.get_db(), g.user["id"], *values)
+    state = dict(zip(db.TRANSACTION_FIELDS, values))
+    _log("buchung", "neu", values[1], new=state, info=_booking_info(state), ref_id=tid)
     flash("Buchung gespeichert.", "ok")
     return _show_day(values[0])
 
@@ -317,7 +382,10 @@ def edit_transaction(tid):
                                   f"{values[1]} ändern", "Veränderung")
         if ask:
             return ask
+        before = db.transaction_state(transaction)
         db.update_transaction(conn, g.user["id"], tid, *values)
+        after = dict(zip(db.TRANSACTION_FIELDS, values))
+        _log("buchung", "aendern", values[1], before, after, ref_id=tid)
         flash("Buchung aktualisiert.", "ok")
         return redirect(_return_path() or url_for("show_month", month=fin.month_of(values[0])))
     return render_template("edit.html", entry=transaction, back=_return_path())
@@ -381,7 +449,13 @@ def delete_transaction(tid):
                               f"{transaction['beschreibung']} löschen")
     if ask:
         return ask
+    before = {**db.transaction_state(transaction),
+              "unterbuchungen": [dict(beschreibung=s["beschreibung"], kategorie=s["kategorie"],
+                                      notiz=s["notiz"], betrag_cent=s["betrag_cent"])
+                                 for s in db.subs_of(conn, g.user["id"], "buchung", tid)]}
     db.delete_transaction(conn, g.user["id"], tid)
+    _log("buchung", "loeschen", transaction["beschreibung"], old=before,
+         info=_booking_info(before), ref_id=tid)
     flash("Buchung gelöscht.", "ok")
     return redirect(url_for("show_month", month=fin.month_of(transaction["datum"])))
 
@@ -434,11 +508,18 @@ def save_sub(art, pid):
     except ValueError as e:
         flash(str(e), "fehler")
         return redirect(back)
+    new_state = {"beschreibung": description, "kategorie": category, "notiz": note, "betrag_cent": cents}
+    where = "Hauptbuchung" if art == "buchung" else "Serie"
     if sub_id is None:
         db.add_sub(conn, uid, art, pid, description, category, cents, note)
+        _log("unterbuchung", "neu", description, new=new_state,
+             info=f"Unterbuchung ({where} Nr. {pid}) · {fin.format_eur(cents)}")
         flash("Unterbuchung hinzugefügt.", "ok")
     else:
+        old_row = next(s for s in existing if s["id"] == sub_id)
+        old_state = {k: old_row[k] for k in new_state}
         db.update_sub(conn, uid, sub_id, description, category, cents, note)
+        _log("unterbuchung", "aendern", description, old_state, new_state, info=f"Unterbuchung ({where} Nr. {pid})")
         flash("Unterbuchung aktualisiert.", "ok")
     return redirect(back)
 
@@ -446,9 +527,13 @@ def save_sub(art, pid):
 @app.post("/unterbuchung/<int:sid>/loeschen")
 def delete_sub(sid):
     conn = db.get_db()
-    if db.get_sub(conn, g.user["id"], sid) is None:
+    sub = db.get_sub(conn, g.user["id"], sid)
+    if sub is None:
         abort(404)
     db.delete_sub(conn, g.user["id"], sid)
+    _log("unterbuchung", "loeschen", sub["beschreibung"],
+         old={k: sub[k] for k in ("beschreibung", "kategorie", "notiz", "betrag_cent")},
+         info=f"Unterbuchung · {fin.format_eur(sub['betrag_cent'])}")
     flash("Unterbuchung gelöscht.", "ok")
     return redirect(_detail_path())
 
@@ -468,8 +553,11 @@ def move_entry():
         current = db.get_transaction(conn, uid, entry_id)
         if current is None:
             abort(404)
+        before = db.transaction_state(current)
         db.update_transaction(conn, uid, entry_id, new_date, current["beschreibung"],
                               current["kategorie"], current["notiz"], current["betrag_cent"], current["typ"])
+        _log("buchung", "verschieben", current["beschreibung"], before, {**before, "datum": new_date},
+             ref_id=entry_id)
     elif form.get("art") == "serie":
         series = db.get_recurring(conn, uid, entry_id)
         if series is None or not fin.is_valid_number(series, number):
@@ -477,8 +565,12 @@ def move_entry():
         current = db.get_override(conn, entry_id, number) or series
         if current is not series and current["geloescht"]:
             abort(404)
+        old_date = (current["datum"] if current is not series and current["datum"]
+                    else fin.occurrence_date(series, number))
         db.edit_occurrence(conn, entry_id, number, "einzeln", new_date, current["beschreibung"],
                            current["kategorie"], current["notiz"], current["betrag_cent"], current["typ"])
+        _log("termin", "verschieben", current["beschreibung"], {"datum": old_date}, {"datum": new_date},
+             info="Einzelner Termin einer Serie")
     else:
         abort(400)
 
@@ -525,6 +617,8 @@ def edit_occurrence(rid, number):
         if ask:
             return ask
         db.delete_occurrence(conn, rid, number, scope)
+        _log("termin", "loeschen", series["beschreibung"],
+             info=f"Termin vom {fin.format_date(current['datum'])} · {db.SCOPES[scope]}")
         flash(f"Gelöscht: {db.SCOPES[scope]}.", "ok")
         return redirect(_return_path() or url_for("show_month", month=fin.month_of(current["datum"])))
 
@@ -538,7 +632,11 @@ def edit_occurrence(rid, number):
                               "Veränderung (vergangene Termine)")
     if ask:
         return ask
+    keys = ("beschreibung", "kategorie", "notiz", "betrag_cent", "typ")
+    before = {"datum": current["datum"], **{k: current[k] for k in keys}}
     db.edit_occurrence(conn, rid, number, scope, iso_date, *values)
+    _log("termin", "aendern", series["beschreibung"], before, {"datum": iso_date, **dict(zip(keys, values))},
+         info=f"Termin vom {fin.format_date(before['datum'])} · {db.SCOPES[scope]}")
     flash(f"Geändert: {db.SCOPES[scope]}.", "ok")
     return redirect(_return_path() or url_for("show_month", month=fin.month_of(iso_date)))
 
@@ -677,6 +775,8 @@ def end_recurring(rid):
         if ask:
             return ask
         db.set_recurring_end(conn, rid, end)
+        _log("serie", "beenden", series["beschreibung"], {"end_datum": series["end_datum"]}, {"end_datum": end},
+             info="Dauerauftrag beendet")
         flash(f"Läuft jetzt bis einschließlich {fin.format_date(end)}.", "ok")
     return _back_to_recurring()
 
@@ -691,7 +791,10 @@ def delete_recurring(rid):
                               "Betrag (vergangene Termine)")
     if ask:
         return ask
+    gone = db.get_recurring(conn, g.user["id"], rid)
     db.delete_recurring(conn, rid)
+    _log("serie", "loeschen", gone["beschreibung"], old=_series_state(gone),
+         info=f"{fin.rhythm_label(gone['intervall_monate'])} · {fin.format_eur(gone['betrag_cent'])}")
     flash("Dauerauftrag gelöscht.", "ok")
     return _back_to_recurring()
 
@@ -715,7 +818,10 @@ def edit_series(rid):
                                   f"{values[0]} · Serie ändern", "Veränderung (vergangene Termine)")
         if ask:
             return ask
+        before = _series_state(series)
         reset = db.update_series(conn, rid, *values)
+        _log("serie", "aendern", values[0], before, dict(zip(_SERIES_KEYS, values)),
+             info=f"{reset} einzeln geänderte Termine zurückgesetzt" if reset else "")
         text = f"„{values[0]}“ aktualisiert."
         if reset:
             text += f" {reset} einzeln geänderte oder gelöschte Termine wurden dabei zurückgesetzt."
@@ -790,6 +896,167 @@ def category_overview(month=None):
         cat_income=cat_income,
         total_income=sum(c["betrag_cent"] for c in cat_income),
         income_by_cat=_by_cat(entries, fin.INCOME),
+    )
+
+
+# --- Change history ---------------------------------------------------------------------
+
+HISTORY_LIMIT = 300
+HISTORY_GROUPS = {"neu": "neu", "aendern": "aendern", "verschieben": "aendern", "beenden": "aendern",
+                  "zurueck": "aendern", "loeschen": "loeschen"}
+HISTORY_WORDS = {"neu": "Angelegt", "aendern": "Geändert", "verschieben": "Verschoben",
+                 "beenden": "Beendet", "zurueck": "Rückgängig", "loeschen": "Gelöscht"}
+HISTORY_AREAS = {"buchung": "Buchung", "serie": "Dauerauftrag", "termin": "Serientermin",
+                 "unterbuchung": "Unterbuchung", "budget": "Budget", "kategorie": "Kategorie"}
+
+
+def _history_time(stamp: str) -> str:
+    """'Heute, 18:12', 'Gestern, 09:02' or '23.12., 11:48'."""
+    day, clock = stamp[:10], stamp[11:16]
+    today = _today()
+    if day == today.isoformat():
+        return f"Heute, {clock}"
+    if day == (today - timedelta(days=1)).isoformat():
+        return f"Gestern, {clock}"
+    return f"{day[8:10]}.{day[5:7]}.{'' if day[:4] == str(today.year) else day[:4]}, {clock}"
+
+
+def _history_view(conn, uid, entry) -> dict:
+    old = json.loads(entry["alt"]) if entry["alt"] else None
+    new = json.loads(entry["neu"]) if entry["neu"] else None
+    lines = fin.changes(old, new) if old and new else []
+    if entry["aktion"] == "aendern" and entry["art"] == "budget" and old and new:
+        lines = [("Betrag", fin.format_eur(old["betrag_cent"]), fin.format_eur(new["betrag_cent"]))]
+    if entry["aktion"] == "beenden" and old and new:
+        lines = fin.changes(old, new)
+    if entry["aktion"] in ("neu", "loeschen") and entry["art"] == "budget":
+        state = new or old
+        lines = []
+        info = f"Monatsbudget · {fin.format_eur(state['betrag_cent'])}"
+    else:
+        info = entry["info"]
+    return {
+        "id": entry["id"], "group": HISTORY_GROUPS.get(entry["aktion"], "aendern"),
+        "word": HISTORY_WORDS.get(entry["aktion"], entry["aktion"]),
+        "area": HISTORY_AREAS.get(entry["art"], entry["art"]),
+        "title": entry["titel"], "info": info, "lines": lines,
+        "time": _history_time(entry["zeit"]),
+        "undone": bool(entry["rueckgaengig"]),
+        "can_restore": db.can_restore(conn, uid, entry),
+        "button": "Wiederherstellen" if entry["aktion"] == "loeschen" else "Rückgängig",
+    }
+
+
+@app.get("/verlauf")
+def history():
+    """Everything that was created, changed, moved or deleted, newest first."""
+    conn, uid = db.get_db(), g.user["id"]
+    group = request.args.get("art")
+    group = group if group in ("neu", "aendern", "loeschen") else ""
+    entries = [_history_view(conn, uid, e) for e in db.history(conn, uid, HISTORY_LIMIT)]
+    if group:
+        entries = [e for e in entries if e["group"] == group]
+    return render_template("history.html", entries=entries, group=group, limit=HISTORY_LIMIT)
+
+
+@app.post("/verlauf/<int:lid>/zurueck")
+def restore_change(lid):
+    """Undoes a change of a single booking (asks first if the account balance of the past changes)."""
+    conn, uid = db.get_db(), g.user["id"]
+    entry = db.get_history_entry(conn, uid, lid)
+    if entry is None or entry["art"] != "buchung":
+        abort(404)
+    if not db.can_restore(conn, uid, entry):
+        flash("Das lässt sich nicht mehr zurücknehmen: Die Buchung wurde seitdem erneut geändert.", "fehler")
+        return redirect(url_for("history"))
+    ask = _ask_balance_change(lambda c: db.restore_transaction(c, uid, entry),
+                              f"{entry['titel']} · {HISTORY_WORDS[entry['aktion']].lower()} zurücknehmen")
+    if ask:
+        return ask
+    before = json.loads(entry["neu"]) if entry["neu"] else None
+    after = json.loads(entry["alt"]) if entry["alt"] else None
+    tid = db.restore_transaction(conn, uid, entry)
+    _log("buchung", "zurueck", entry["titel"], before, {k: after[k] for k in db.TRANSACTION_FIELDS} if after else None,
+         info=f"{HISTORY_WORDS[entry['aktion']]} zurückgenommen", ref_id=tid)
+    flash("Zurückgenommen.", "ok")
+    return redirect(url_for("history"))
+
+
+@app.get("/budget")
+@app.get("/budget/<month>")
+def budget(month=None):
+    """Monthly budgets per category and how much of each is used in the chosen month."""
+    month = month or fin.current_month()
+    if not fin.is_valid_month(month):
+        abort(404)
+    conn, uid = db.get_db(), g.user["id"]
+    summary = fin.month_summary(db.all_transactions(conn, uid), db.all_recurring(conn, uid),
+                                month, db.all_overrides(conn, uid))
+    entries = fin.with_subs(summary["entries"], db.all_subs(conn, uid))
+    with_budget, without_budget = fin.budget_rows(fin.category_totals(entries, fin.EXPENSE),
+                                                  db.all_budgets(conn, uid))
+    return render_template(
+        "budget.html", month=month, is_current=month == fin.current_month(),
+        prev_month=fin.shift_month(month, -1), next_month=fin.shift_month(month, 1),
+        with_budget=with_budget, without_budget=without_budget,
+        budget_total=sum(r["budget"] for r in with_budget),
+        spent_total=sum(r["spent"] for r in with_budget),
+    )
+
+
+@app.post("/budget")
+def save_budget():
+    """Sets (or with an empty amount removes) the monthly budget of one category."""
+    category = request.form.get("kategorie", "").strip()
+    amount = request.form.get("betrag", "").strip()
+    back = _return_path() or url_for("budget")
+    if not category:
+        flash("Bitte eine Kategorie eingeben.", "fehler")
+        return redirect(back)
+    try:
+        cents = fin.parse_amount(amount) if amount else None
+    except ValueError as e:
+        flash(str(e), "fehler")
+        return redirect(back)
+    existing = next((b for b in db.all_budgets(db.get_db(), g.user["id"])
+                     if b["kategorie"].strip().casefold() == category.casefold()), None)
+    db.set_budget(db.get_db(), g.user["id"], category, cents)
+    if existing or cents:
+        _log("budget", "loeschen" if not cents else "aendern" if existing else "neu", category,
+             old={"betrag_cent": existing["betrag_cent"]} if existing else None,
+             new={"betrag_cent": cents} if cents else None,
+             info="Monatsbudget")
+    flash(f"Budget für „{category}“ gespeichert." if cents else f"Budget für „{category}“ entfernt.", "ok")
+    return redirect(back)
+
+
+SEARCH_LIMIT = 200   # hits shown at most (the totals count all hits)
+
+
+@app.get("/suche")
+def search():
+    """Search in descriptions, categories and notes of all bookings, series payments and sub-bookings."""
+    conn, uid = db.get_db(), g.user["id"]
+    query = request.args.get("q", "").strip()[:100]
+    kind = request.args.get("typ")
+    kind = kind if kind in (fin.INCOME, fin.EXPENSE) else ""
+    today = _today()
+    entries = fin.all_entries(db.all_transactions(conn, uid), db.all_recurring(conn, uid),
+                              db.all_overrides(conn, uid), f"{today.year}-12-31")
+    years = sorted({e["datum"][:4] for e in entries}, reverse=True)
+    year = request.args.get("jahr", "")
+    year = year if year in years else ""
+    if kind:
+        entries = [e for e in entries if e["typ"] == kind]
+    if year:
+        entries = [e for e in entries if e["datum"][:4] == year]
+    searched = bool(query or kind or year)
+    hits = fin.search_entries(entries, db.all_subs(conn, uid), query) if searched else []
+    return render_template(
+        "search.html", q=query, typ=kind, year=year, years=years, searched=searched,
+        hits=hits[:SEARCH_LIMIT], hit_count=len(hits), limit=SEARCH_LIMIT,
+        total_income=sum(e["betrag_cent"] for e in hits if e["typ"] == fin.INCOME),
+        total_expenses=sum(e["betrag_cent"] for e in hits if e["typ"] == fin.EXPENSE),
     )
 
 

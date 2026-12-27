@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_icons.html" import pencil %}
+{% block title %}Suche · Finanzen{% endblock %}
+
+{% block content %}
+<h1 class="seitentitel">Suche</h1>
+
+<form method="get" action="{{ url_for('search') }}" class="suche-form">
+  <label class="sektion-label" for="suche-q">Beschreibung, Kategorie, Notiz, Unterbuchung</label>
+  <input type="search" id="suche-q" name="q" value="{{ q }}" placeholder="z. B. tanken" maxlength="100" autocomplete="off">
+  <div class="suche-filter">
+    <select name="typ" aria-label="Art">
+      <option value="" {{ 'selected' if not typ }}>Einnahmen und Ausgaben</option>
+      <option value="ausgabe" {{ 'selected' if typ == 'ausgabe' }}>Nur Ausgaben</option>
+      <option value="einnahme" {{ 'selected' if typ == 'einnahme' }}>Nur Einnahmen</option>
+    </select>
+    <select name="jahr" aria-label="Jahr">
+      <option value="" {{ 'selected' if not year }}>Alle Jahre</option>
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn primaer">Suchen</button>
+  </div>
+</form>
+
+{% if searched %}
+<section class="chips">
+  <div class="chip"><span class="label">Treffer</span><span class="wert">{{ hit_count }}</span></div>
+  <div class="chip"><span class="label">Einnahmen</span><span class="wert">{{ total_income | eur }}</span></div>
+  <div class="chip"><span class="label">Ausgaben</span><span class="wert">{{ total_expenses | eur }}</span></div>
+</section>
+
+{% if hits %}
+<div class="kategorie-eintraege suche-liste">
+  {% set back = request.full_path.rstrip('?') %}
+  {% for e in hits %}
+  <a class="kategorie-eintrag" title="Öffnen"
+     href="{{ url_for('view_occurrence', rid=e.id, number=e.number, zurueck=back) if e.is_recurring else url_for('view_transaction', tid=e.id, zurueck=back) }}">
+    <span class="gedimmt klein">{{ e.datum | date }}</span>
+    <span class="kategorie-eintrag-beschreibung">{{ e.beschreibung | highlight(q) }}
+      <span class="gedimmt klein">{% if e.kategorie %}· {{ e.kategorie | highlight(q) }}{% endif %}{% if e.is_recurring %} · {{ e.intervall_monate | rhythm }}{% endif %}{% if e.notiz %} · {{ e.notiz | highlight(q) }}{% endif %}{% if e.hit_subs %} · Unterbuchung: {{ e.hit_subs | join(', ') | highlight(q) }}{% endif %}</span>
+    </span>
+    <span class="betrag {{ 'plus' if e.typ == 'einnahme' else 'minus' }}">{{ '+' if e.typ == 'einnahme' else '−' }} {{ e.betrag_cent | eur }}</span>
+    <span class="kategorie-eintrag-stift">{{ pencil() }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% if hit_count > limit %}<p class="gedimmt klein" style="text-align:center">Angezeigt werden die neuesten {{ limit }} Treffer, die Summen zählen alle {{ hit_count }}.</p>{% endif %}
+{% else %}
+<p class="gedimmt" style="text-align:center;margin-top:2rem">Keine Treffer.</p>
+{% endif %}
+{% endif %}
+{% endblock %}
