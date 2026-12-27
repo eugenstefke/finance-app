@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "_category_field.html" import category_field with context %}
+{% block title %}Dauerauftrag bearbeiten · Finanzen{% endblock %}
+
+{% block content %}
+<section class="karte neu-seite">
+  <h2>Dauerauftrag bearbeiten</h2>
+  <form method="post" class="formular senkrecht neu-formular">
+    {{ csrf_field() }}
+    {% if period %}<input type="hidden" name="zeitraum" value="{{ period }}">{% endif %}
+    <div class="typwahl">
+      <div class="segment" role="radiogroup" aria-label="Art der Buchung">
+        <label><input type="radio" name="typ" value="ausgabe" {{ 'checked' if series.typ == 'ausgabe' }}><span>Ausgabe</span></label>
+        <label><input type="radio" name="typ" value="einnahme" {{ 'checked' if series.typ == 'einnahme' }}><span>Einnahme</span></label>
+      </div>
+    </div>
+    <label class="feld">Beschreibung
+      <input type="text" name="beschreibung" value="{{ series.beschreibung }}" required>
+    </label>
+    <label class="feld">Kategorie (optional)
+      {{ category_field(series.kategorie) }}
+    </label>
+    <label class="feld">Notiz (optional)
+      <input type="text" name="notiz" value="{{ series.notiz or '' }}" placeholder="z.B. Kassenbon, Referenz …">
+    </label>
+    <label class="feld">Betrag
+      <input type="text" name="betrag" value="{{ series.betrag_cent | input_amount }}" inputmode="decimal" required>
+    </label>
+    <label class="feld">Rhythmus
+      <select name="intervall_monate" id="rhythmus">
+        {% for months, label in RHYTHMS.items() %}
+          <option value="{{ months }}" {{ 'selected' if months == series.intervall_monate }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="feld">Startdatum (erste Zahlung)
+      <input type="date" name="start_datum" id="start" value="{{ series.start_datum }}" required>
+    </label>
+    <label class="feld">Enddatum (optional, leer = unbegrenzt)
+      <input type="date" name="end_datum" id="ende" value="{{ series.end_datum or '' }}">
+    </label>
+    <p class="wk-info"><button type="button" class="link" id="ende-leeren" {{ 'hidden' if not series.end_datum }}>Enddatum entfernen (unbegrenzt)</button></p>
+    <p class="gedimmt" id="vorschau"></p>
+    {% if overrides_count %}
+    <p class="gedimmt klein">
+      Diese Serie hat {{ overrides_count }} einzeln geänderte oder gelöschte Termine.
+      Ändern von Rhythmus oder Startdatum setzt sie alle zurück. Ändern von Beschreibung, Kategorie,
+      Notiz, Betrag oder Art setzt die geänderten zurück (gelöschte bleiben gelöscht).
+      Wenn du nur das Enddatum änderst, bleibt alles wie es ist.
+    </p>
+    {% endif %}
+    <div class="knopfreihe">
+      <button type="submit" class="btn primaer">Speichern</button>
+      <a class="btn" href="{{ url_for('recurring_by_period', period=period) if period else url_for('recurring') }}">Abbrechen</a>
+    </div>
+  </form>
+</section>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const rhythm = $("rhythmus"), start = $("start"), end = $("ende"), clear = $("ende-leeren");
+  const toGerman = iso => iso.split("-").reverse().join(".");
+  const pad = n => String(n).padStart(2, "0");
+
+  // Number of payments between start and end (same logic as finance.py)
+  function count() {
+    const [year, month, day] = start.value.split("-").map(Number);
+    const step = Number(rhythm.value);
+    let n = 0;
+    for (let i = 0; n < 1000; i += step) {
+      const index = year * 12 + month - 1 + i, y = Math.floor(index / 12), m = index % 12 + 1;
+      const iso = `${y}-${pad(m)}-${pad(Math.min(day, new Date(y, m, 0).getDate()))}`;
+      if (iso > end.value) break;
+      n++;
+    }
+    return n;
+  }
+
+  function preview() {
+    clear.hidden = !end.value;
+    if (!start.value) { $("vorschau").textContent = ""; return; }
+    let text = `${rhythm.selectedOptions[0].text} ab ${toGerman(start.value)}`;
+    if (!end.value) text += " · ohne Enddatum";
+    else if (end.value < start.value) text += " · Das Enddatum liegt vor dem Startdatum!";
+    else text += ` bis ${toGerman(end.value)} · ${count()} Buchungen`;
+    $("vorschau").textContent = text;
+  }
+
+  clear.addEventListener("click", () => { end.value = ""; preview(); });
+  [rhythm, start, end].forEach(field => field.addEventListener("input", preview));
+  preview();
+})();
+</script>
+{% endblock %}

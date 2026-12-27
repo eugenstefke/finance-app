@@ -1,0 +1,31 @@
+{% from "_icons.html" import pencil %}
+{# Every booking opens its detail page and comes back to this overview afterwards (`zurueck`) #}
+{% macro kategorie_liste(cats, entries_by_cat, total, balken_klasse) %}
+<div class="kategorie-liste {{ balken_klasse }}">
+  {% for cat in cats %}
+  {% set pct = (cat.betrag_cent / total * 100) | round(1) %}
+  <details class="kategorie-details">
+    <summary class="kategorie-zeile">
+      <span class="kategorie-name">{{ cat.kategorie }}</span>
+      <div class="kategorie-balken-wrap" title="{{ pct }}%">
+        <div class="kategorie-balken {{ balken_klasse }}" style="width: {{ pct }}%"></div>
+      </div>
+      <span class="kategorie-wert">{{ cat.betrag_cent | eur }}</span>
+      <span class="gedimmt klein kategorie-pct">{{ pct }}%</span>
+    </summary>
+    <div class="kategorie-eintraege">
+      {% for e in entries_by_cat[cat.kategorie] %}
+      {% set back = request.full_path.rstrip('?') %}
+      <a class="kategorie-eintrag" title="Öffnen"
+         href="{{ url_for('view_occurrence', rid=e.id, number=e.number, zurueck=back) if e.is_recurring else url_for('view_transaction', tid=e.id, zurueck=back) }}">
+        <span class="gedimmt klein">{{ e.datum | date }}</span>
+        <span class="kategorie-eintrag-beschreibung">{{ e.beschreibung }}{% if e.is_recurring %} <span class="gedimmt klein">· {{ e.intervall_monate | rhythm }}</span>{% endif %}{% if e.notiz %} <span class="gedimmt klein">· {{ e.notiz }}</span>{% endif %}</span>
+        <span class="betrag {{ 'plus' if balken_klasse == 'einnahme' else 'minus' }}">{{ '+' if balken_klasse == 'einnahme' else '−' }} {{ e.betrag_cent | eur }}</span>
+        <span class="kategorie-eintrag-stift">{{ pencil() }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+</div>
+{% endmacro %}

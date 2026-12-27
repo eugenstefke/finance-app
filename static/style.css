@@ -1,13 +1,16 @@
 :root {
-  --bg: #f4f5f7;
-  --karte: #ffffff;
-  --text: #1f2430;
-  --gedimmt: #6b7280;
-  --rand: #e3e5ea;
-  --primaer: #2f6fed;
-  --plus: #138a4b;
-  --minus: #c53030;
-  --radius: 10px;
+  color-scheme: dark;
+  --bg: #0f1115;
+  --karte: #181b22;
+  --karte2: #1e222b;
+  --text: #e8eaf0;
+  --gedimmt: #9aa1b2;
+  --rand: #232733;
+  --primaer: #5eead4;
+  --auf-primaer: #0f1115;   /* text on a mint surface */
+  --plus: #5eead4;
+  --minus: #ff8a7a;
+  --radius: 20px;
 }
 
 * { box-sizing: border-box; }
@@ -21,23 +24,16 @@ body {
 }
 
 .topbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
-  justify-content: space-between;
   padding: 0.8rem clamp(1rem, 3vw, 2.5rem);
   background: var(--karte);
   border-bottom: 1px solid var(--rand);
+  position: relative;
 }
 .brand { font-weight: 700; text-decoration: none; color: var(--text); }
-.topbar nav a {
-  margin-left: 1rem;
-  text-decoration: none;
-  color: var(--gedimmt);
-}
-.topbar nav a.aktiv { color: var(--primaer); font-weight: 600; }
-.topbar nav { display: flex; align-items: center; }
-.topbar .abmelden { display: inline; margin-left: 1rem; }
-.topbar .abmelden .link { color: var(--gedimmt); }
+
 
 /* Login */
 .login { max-width: 380px; margin: 3rem auto; }
@@ -242,6 +238,7 @@ button.link.gefahr { color: var(--minus); }
 /* Day balance: white box with black text, same size as the amounts */
 .betrag.saldo { background: #fff; box-shadow: inset 0 0 0 1px var(--rand); }
 .tageskopf th.tagesname { white-space: nowrap; }
+.tageskopf .tag-kurz { display: none; }
 .tageskopf th.tagessaldo.kategorie { text-align: center; }
 .tageskopf th.nur-mobil > span { visibility: hidden; }
 /* Day total and day balance are only shown when ticked in "Neue Buchung" */
@@ -299,7 +296,8 @@ html:not(.zeige-tagessaldo) .tageskopf th.tagessaldo > span { display: none; }
 .flash.fehler { background: #fdecec; color: var(--minus); }
 
 @media (max-width: 600px) {
-  .liste td.kategorie, .liste th.kategorie { display: none; }
+  .liste td.kategorie, .liste th.kategorie,
+  .liste td.notiz-spalte, .liste th.notiz-spalte { display: none; }
   .tageskopf th.nur-mobil > span { visibility: visible; }
   .monatsnav h1 { font-size: 1.3rem; min-width: 0; flex: 1; }
 }
@@ -335,43 +333,6 @@ tr.wird-gezogen { opacity: 0.35; }
 /* Upcoming payments of a series (edit page) */
 .liste.anstehend td.nr { width: 2.5rem; white-space: nowrap; }
 .liste.anstehend tr.aktuell td { background: rgba(47, 111, 237, 0.08); font-weight: 600; }
-
-/* Main page: buttons for a new booking, display options */
-.neu-leiste {
-  /* Buttons in the middle, display options on the right; stays visible while scrolling */
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 0.8rem 1.5rem;
-  position: sticky;
-  top: 0.5rem;
-  z-index: 10;
-  box-shadow: 0 4px 14px rgba(20, 24, 33, 0.08);
-}
-.neu-leiste .leiste-monat { grid-column: 1; grid-row: 1; justify-self: start; }
-.neu-leiste .neu-knoepfe { grid-column: 2; grid-row: 1; justify-content: center; }
-.neu-leiste .anzeige-optionen { grid-column: 3; grid-row: 1; justify-self: end; }
-.leiste-monat { display: flex; align-items: center; gap: 0.4rem; }
-.leiste-monatsname { font-weight: 600; white-space: nowrap; min-width: 9rem; text-align: center; }
-.nach-oben { display: inline-flex; align-items: center; justify-content: center; margin-right: 0.6rem; }
-/* Arrow and month switcher keep their space, so nothing jumps when they appear */
-.neu-leiste .leiste-monat { visibility: hidden; opacity: 0; transition: opacity 0.2s ease; }
-.neu-leiste.abgekoppelt .leiste-monat { visibility: visible; opacity: 1; }
-.monatsnav .btn.ziel, .leiste-monat .btn.ziel { border-color: var(--primaer); background: rgba(47, 111, 237, 0.10); }
-@media (max-width: 700px) {
-  /* Row 1: buttons. Row 2: display options, or while scrolled: arrow and month switcher */
-  .neu-leiste { grid-template-columns: 1fr; top: 0; }
-  .neu-leiste .neu-knoepfe { grid-column: 1; grid-row: 1; justify-self: center; }
-  .neu-leiste .anzeige-optionen { grid-column: 1; grid-row: 2; justify-self: center; }
-  .neu-leiste .leiste-monat { grid-column: 1; grid-row: 2; }
-  .neu-leiste.abgekoppelt .anzeige-optionen { visibility: hidden; }
-}
-.neu-knoepfe { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-.btn.neu { font-weight: 600; padding: 0.6rem 1.3rem; color: #000; border-color: transparent; }
-.btn.neu.ausgabe { background: rgba(197, 48, 48, 0.20); }
-.btn.neu.einnahme { background: rgba(19, 138, 75, 0.22); }
-.btn.neu.ausgabe:hover { background: rgba(197, 48, 48, 0.30); }
-.btn.neu.einnahme:hover { background: rgba(19, 138, 75, 0.32); }
 
 /* Page "Neue Buchung" */
 .neu-formular { max-width: 32rem; gap: 0.9rem; }
@@ -436,12 +397,15 @@ body:has(.liste tbody.tag:target) main { padding-bottom: calc(100vh - var(--leis
 }
 .kategorie-eintrag {
   display: grid;
-  grid-template-columns: 7rem 1fr auto;
+  grid-template-columns: 7rem 1fr auto 1.4rem;
   align-items: baseline;
   gap: 0.3rem 0.75rem;
   padding: 0.4rem 0.2rem;
   border-bottom: 1px solid var(--rand);
+  color: inherit; text-decoration: none; border-radius: 6px;   /* the row is a link to the edit page */
 }
+a.kategorie-eintrag:hover { background: var(--bg); }
+.kategorie-eintrag-stift { color: var(--gedimmt); align-self: center; line-height: 1; }
 .kategorie-eintrag:last-child { border-bottom: none; }
 .kategorie-eintrag-beschreibung { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -452,7 +416,7 @@ body:has(.liste tbody.tag:target) main { padding-bottom: calc(100vh - var(--leis
   }
   .kategorie-name { grid-column: 2; }
   .kategorie-balken-wrap { grid-column: 2 / -1; grid-row: 2; }
-  .kategorie-eintrag { grid-template-columns: 1fr auto; }
+  .kategorie-eintrag { grid-template-columns: 1fr auto 1.4rem; padding: 0.55rem 0.2rem; }
   .kategorie-eintrag > .gedimmt { grid-column: 1 / -1; }
 }
 
@@ -464,7 +428,8 @@ body:has(.liste tbody.tag:target) main { padding-bottom: calc(100vh - var(--leis
   .karte:not(.neu-leiste) { overflow-x: auto; }   /* last resort: scroll inside the card, not the page */
 
   .liste th, .liste td { padding: 0.5rem 0.25rem; }
-  .tageskopf th.tagesname { white-space: normal; }
+  .tageskopf .tag-lang { display: none; }
+  .tageskopf .tag-kurz { display: inline; }
   .betrag { min-width: 8ch; padding: 0.15rem 0.4rem; font-size: 0.95rem; }
   .symbolleiste { gap: 0; }
   .icon-btn, button.link.icon-btn { padding: 0.25rem; }
@@ -480,11 +445,9 @@ body:has(.liste tbody.tag:target) main { padding-bottom: calc(100vh - var(--leis
 }
 
 @media (max-width: 600px) {
-  /* Top bar: brand and menu may wrap to two lines instead of pushing the page wider */
-  .topbar { flex-wrap: wrap; gap: 0.3rem 0.8rem; padding: 0.6rem 0.75rem; }
+  /* Top bar: brand on the left, menu button on the right */
+  .topbar { padding: 0.35rem 0.75rem; }
   .brand { white-space: nowrap; }
-  .topbar nav { flex-wrap: wrap; row-gap: 0.2rem; }
-  .topbar nav a, .topbar .abmelden { margin-left: 0.7rem; }
 }
 
 @media (max-width: 600px) {
@@ -494,3 +457,512 @@ body:has(.liste tbody.tag:target) main { padding-bottom: calc(100vh - var(--leis
   .kachel .wert { font-size: 1.15rem; }
   .kachel.haupt .wert { font-size: 1.3rem; }
 }
+
+/* Recurring: filter by period */
+.zeitraum-wahl { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+
+/* Back links */
+.zurueck-leiste { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.8rem; }
+.btn.zurueck { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+/* Category input with its own suggestion list (static/categories.js).
+   The list sits in the normal flow (not floating), so cards with overflow never clip it. */
+.kat-wrap { display: flex; flex-direction: column; min-width: 0; }
+.kat-liste {
+  list-style: none; margin: 0.25rem 0 0; padding: 0.2rem;
+  max-height: 13rem; overflow-y: auto;
+  background: var(--karte); border: 1px solid var(--rand); border-radius: 6px;
+}
+.kat-liste li { display: flex; align-items: stretch; border-radius: 4px; color: var(--text); font-size: 1rem; }
+.kat-liste li:hover { background: var(--bg); }
+.kat-name { flex: 1; padding: 0.6rem 0.6rem; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kat-x {
+  flex: none; min-width: 2.75rem; border: none; background: none; cursor: pointer;
+  font: inherit; font-size: 1.4rem; line-height: 1; color: var(--gedimmt); border-radius: 4px;
+}
+.kat-x:hover, .kat-x:focus-visible { color: var(--minus); background: #fbe9e9; }
+
+@media (max-width: 600px) {
+  .kachel.breit { grid-column: 1 / -1; }   /* third tile (balance) across the full width */
+}
+
+/* Fold a day away (static/collapse-days.js): the day header stays, the bookings disappear */
+.tageskopf { cursor: pointer; }
+.tag-toggle {
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  padding: 0.35rem 0.4rem 0.35rem 0.1rem; margin: -0.35rem 0;
+  background: none; border: none; border-radius: 6px; font: inherit; color: inherit; cursor: pointer;
+}
+.tag-toggle .icon { transition: transform 0.15s; }
+.liste tbody.eingeklappt .tag-toggle .icon { transform: rotate(-90deg); }
+.liste tbody.eingeklappt .eintrag { display: none; }
+.tag-anzahl { display: none; margin-left: 0.2rem; font-weight: 400; }
+.liste tbody.eingeklappt .tag-anzahl { display: inline; }
+/* A folded day always shows its total, even if "Tagessumme" is not ticked */
+.liste tbody.eingeklappt .tageskopf th.tagessumme > span { display: inline-block; }
+
+/* Top bar: brand left, (day counter in the middle,) menu right */
+.topbar .brand { grid-column: 1; justify-self: start; }
+.topbar .tagestimer { grid-column: 2; }
+.topbar .menue { grid-column: 3; justify-self: end; }
+.tagestimer {
+  display: flex; flex-direction: column; align-items: center; line-height: 1.15;
+  padding: 0.2rem 0.7rem; background: var(--bg); border: 1px solid var(--rand); border-radius: 999px;
+  white-space: nowrap;
+}
+.tagestimer-zahl { font-weight: 700; font-size: 0.95rem; }
+.tagestimer-ziel { font-size: 0.7rem; color: var(--gedimmt); }
+
+/* Calendar button and month chooser (static/month-picker.js) */
+.monatsnav .monat-oeffnen, .leiste-monat .monat-oeffnen { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.monat-wahl { width: min(22rem, calc(100vw - 2rem)); }
+.jahr-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; margin-bottom: 0.9rem; }
+.jahr-nav strong { font-size: 1.3rem; }
+.monat-raster { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.monat-knopf { padding: 0.8rem 0; font-size: 1rem; cursor: pointer; }
+.monat-knopf.heute { border-color: var(--primaer); }
+.monat-knopf.gewaehlt { background: var(--primaer); border-color: var(--primaer); color: #fff; font-weight: 600; }
+
+@media (max-width: 380px) {
+  .monatsnav { gap: 0.4rem; }   /* five elements (‹ month › calendar today) must fit on very narrow phones */
+  .leiste-monatsname { min-width: 6.5rem; }   /* same for the fixed bar: arrow, ‹ month › calendar */
+}
+
+
+/* Series payments page and clickable series names */
+.serien-link { color: inherit; font-weight: 500; text-decoration: none; }
+.serien-link:hover, .serien-link:focus-visible { text-decoration: underline; }
+.liste tr.vergangen td { color: var(--gedimmt); }
+
+
+/* ======================================================================================
+   Dark design (December 2026): black background, mint = income, coral = expense,
+   floating bar at the bottom, bookings as cards per day. Placed last so it wins.
+   ====================================================================================== */
+body { -webkit-tap-highlight-color: transparent; }
+a { color: var(--primaer); }
+main { max-width: var(--breite, 760px); padding-bottom: calc(7.5rem + env(safe-area-inset-bottom)); }
+h1 { font-size: 1.6rem; letter-spacing: -0.01em; }
+.topbar { background: var(--bg); border-bottom: none; padding-top: 0.6rem; padding-bottom: 0.2rem; }
+.brand { font-size: 0.95rem; }
+.tagestimer { background: var(--karte); }
+
+/* Form fields on a dark background */
+input:not([type=checkbox]):not([type=radio]), select, textarea {
+  background: var(--karte2); color: var(--text); border-color: var(--rand);
+}
+input::placeholder, textarea::placeholder { color: var(--gedimmt); }
+.formular input[type=text], .formular input[type=date], .formular input[type=month], .formular input[type=number],
+.formular select, .neu-formular .feld input, .formular.senkrecht .feld input { border-radius: 12px; }
+.fenster { background: var(--karte); color: var(--text); border: 1px solid var(--rand); }
+.fenster::backdrop { background: rgba(0, 0, 0, 0.6); }
+
+/* Cards, tiles, buttons */
+.karte, .kachel { border-radius: var(--radius); }
+.kachel { background: var(--karte); border-color: var(--rand); border-radius: 16px; }
+.kachel.haupt.positiv, .kachel.haupt.negativ { background: var(--karte); border-color: var(--rand); }
+.btn { background: var(--karte2); border-radius: 12px; }
+.btn.primaer, .btn.neu { background: var(--primaer); color: var(--auf-primaer); border-color: var(--primaer); font-weight: 600; }
+.btn.klein { border-radius: 10px; }
+.icon-btn:hover, button.link.icon-btn:hover { background: var(--karte2); }
+.segment label:has(input:checked) { color: var(--auf-primaer); }
+.schalter-bahn { background: #2a2f3c; }
+.schalter input:checked + .schalter-bahn { background: var(--primaer); }
+.flash.ok { background: rgba(94, 234, 212, 0.12); }
+.flash.fehler { background: rgba(255, 138, 122, 0.12); }
+.wk-info { background: var(--karte2); }
+.kat-x:hover, .kat-x:focus-visible { background: rgba(255, 138, 122, 0.15); }
+.tageskopf th { background: var(--bg); }
+.liste.anstehend tr.aktuell td { background: rgba(94, 234, 212, 0.08); }
+.monat-knopf.gewaehlt { color: var(--auf-primaer); }
+
+/* Amounts: coloured text, no more coloured boxes */
+.betrag, .betrag.plus, .betrag.minus, .betrag.saldo {
+  background: none; box-shadow: none; border-radius: 0; padding: 0; min-width: 0;
+  display: inline; text-align: right; font-size: inherit; font-weight: 600;
+}
+.betrag.minus { color: var(--minus); }
+.betrag.plus { color: var(--plus); }
+.betrag.saldo { color: var(--text); }
+.kategorie-balken { background: rgba(255, 138, 122, 0.7); }
+.kategorie-balken.einnahme { background: rgba(94, 234, 212, 0.7); }
+.kategorie-balken-wrap { background: var(--karte2); }
+
+/* Bar at the bottom: Monat · Daueraufträge · Investment · Menü */
+.untenleiste {
+  position: fixed; z-index: 40; bottom: calc(1rem + env(safe-area-inset-bottom));
+  left: 50%; transform: translateX(-50%);
+  width: min(560px, calc(100% - 2rem)); height: 4.3rem;
+  display: flex; align-items: center; justify-content: space-around;
+  background: var(--karte); border: 1px solid var(--rand); border-radius: 24px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.untenleiste a, .untenleiste button {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
+  height: 100%; padding: 0; border: none; background: none; font: inherit; font-size: 0.72rem; font-weight: 500;
+  color: var(--gedimmt); text-decoration: none; cursor: pointer; border-radius: 24px;
+}
+.untenleiste svg { width: 1.45rem; height: 1.45rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.untenleiste .aktiv { color: var(--primaer); font-weight: 600; }
+.untenleiste a:focus-visible, .untenleiste button:focus-visible { outline: 2px solid var(--primaer); outline-offset: -4px; }
+
+/* Round button with text: "+ Neue Buchung" */
+.knopf-neu {
+  display: inline-flex; align-items: center; gap: 0.45rem; height: 3.1rem; padding: 0 1.3rem 0 1rem;
+  border-radius: 999px; background: var(--primaer); color: var(--auf-primaer);
+  font-weight: 700; text-decoration: none; white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(94, 234, 212, 0.28);
+}
+.knopf-neu svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.knopf-neu:hover { filter: brightness(1.08); }
+.knopf-schwebend {
+  position: fixed; z-index: 39; right: max(1.25rem, calc(50% - var(--breite, 760px) / 2 + 1.5rem));
+  bottom: calc(6.3rem + env(safe-area-inset-bottom));
+}
+
+/* Menu sheet (opened by "Menü" in the bottom bar) */
+.menue-blatt {
+  width: min(560px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0 auto;
+  padding: 1.25rem 1.25rem 2rem; border: none; background: var(--bg); color: var(--text); overflow-y: auto;
+}
+.menue-blatt::backdrop { background: rgba(0, 0, 0, 0.7); }
+.menue-kopf { display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; }
+.menue-kopf h2 { margin: 0; font-size: 1.3rem; }
+.menue-zu { width: 2.75rem; height: 2.75rem; border: none; background: none; color: var(--gedimmt); cursor: pointer; border-radius: 12px; }
+.menue-zu svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.menue-benutzer { font-size: 0.8rem; color: var(--gedimmt); margin: 0.4rem 0 0.9rem; }
+.menue-gruppe { background: var(--karte); border-radius: var(--radius); padding: 0 1rem; margin: 0 0 1rem; }
+.menue-gruppe > a, .menue-gruppe > .menue-zeile {
+  display: flex; align-items: center; justify-content: space-between; min-height: 3.2rem;
+  border-bottom: 1px solid var(--rand); color: var(--text); text-decoration: none;
+}
+.menue-gruppe > :last-child { border-bottom: none; }
+.menue-gruppe > a.aktiv { color: var(--primaer); font-weight: 600; }
+.menue-titel { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gedimmt); margin: 1.2rem 0.3rem 0.5rem; }
+.menue-abmelden { margin-top: 1.4rem; }
+.menue-abmelden button {
+  width: 100%; height: 3.2rem; border-radius: 16px; border: 1px solid var(--rand); background: none;
+  color: var(--minus); font: inherit; font-weight: 600; cursor: pointer;
+}
+
+/* Month page: header */
+.monatsnav { justify-content: space-between; gap: 0.4rem; margin-bottom: 0.4rem; }
+.monatsnav .monatsname {
+  display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; border: none; border-radius: 999px;
+  background: var(--karte2); color: var(--text); font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer;
+}
+.monatsnav .monatsname .icon { color: var(--gedimmt); width: 1.05em; height: 1.05em; }
+.pfeil {
+  display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem;
+  border-radius: 12px; color: var(--gedimmt); text-decoration: none;
+}
+.pfeil svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pfeil:hover { background: var(--karte2); }
+.monatsnav .pfeil.ziel, .leiste-fest .pfeil.ziel { background: rgba(94, 234, 212, 0.18); color: var(--primaer); }
+.verfuegbar { text-align: center; margin: 1.1rem 0 0.9rem; }
+.verfuegbar .label { display: block; font-size: 0.85rem; color: var(--gedimmt); }
+.verfuegbar .wert { font-size: clamp(2.2rem, 9vw, 2.9rem); font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.verfuegbar .wert.negativ { color: var(--minus); }
+.chips { display: flex; gap: 0.5rem; }
+.chip { flex: 1; min-width: 0; border: 1px solid var(--rand); border-radius: 16px; padding: 0.55rem 0.75rem; }
+.chip .label { display: block; font-size: 0.75rem; color: var(--gedimmt); }
+.chip .wert { display: block; font-size: 0.9rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip .wert.plus { color: var(--plus); }
+.chip .wert.minus { color: var(--minus); }
+.tage-leiste { display: flex; align-items: center; justify-content: flex-end; gap: 0.6rem; margin: 0.8rem 0.25rem -0.4rem; font-size: 0.8rem; }
+.tage-leiste button.link { color: var(--gedimmt); }
+
+/* Fixed bar while scrolling: month, available amount, new booking */
+.leiste-fest {
+  position: fixed; z-index: 30; top: 0; left: 0; right: 0;
+  background: var(--bg); border-bottom: 1px solid var(--rand);
+  transform: translateY(-110%); visibility: hidden;
+  transition: transform 0.2s ease, visibility 0.2s;
+}
+.leiste-fest.sichtbar { transform: none; visibility: visible; }
+.leiste-fest-inhalt { max-width: var(--breite, 760px); margin: 0 auto; padding: 0.4rem clamp(1rem, 3vw, 2.5rem) 0.6rem; }
+.leiste-zeile { display: flex; align-items: center; gap: 0.1rem; }
+.leiste-zeile .leiste-monatsname { font-weight: 600; white-space: nowrap; padding: 0 0.3rem; min-width: 0; }
+.leiste-zeile .nach-oben { margin-left: auto; margin-right: 0; }
+.leiste-verfuegbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0 0.3rem; }
+.leiste-verfuegbar .label { display: block; font-size: 0.75rem; color: var(--gedimmt); }
+.leiste-verfuegbar .wert { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.leiste-verfuegbar .wert.negativ { color: var(--minus); }
+.leiste-verfuegbar .knopf-neu { height: 2.75rem; box-shadow: none; font-size: 0.9rem; }
+
+/* Days as cards */
+.tage { margin-top: 0.4rem; }
+.tag { margin-bottom: 0.2rem; scroll-margin-top: calc(var(--leiste-hoehe, 6rem) + 0.6rem); }
+.tageskopf {
+  display: flex; align-items: center; gap: 0.4rem; width: 100%; margin: 1rem 0 0.5rem; padding: 0.2rem 0.25rem;
+  background: none; border: none; border-radius: 10px; font: inherit; color: var(--gedimmt); cursor: pointer; text-align: left;
+}
+.tageskopf .icon { transition: transform 0.15s; width: 1.1rem; height: 1.1rem; }
+.tag.eingeklappt .tageskopf .icon { transform: rotate(-90deg); }
+.tagesname { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.tag-anzahl { font-size: 0.78rem; }
+.tag-summen { margin-left: auto; display: inline-flex; gap: 0.8rem; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+html:not(.zeige-tagessumme) .tag:not(.eingeklappt) .tag-summe,
+html:not(.zeige-tagessaldo) .tag-saldo { display: none; }
+.tag-saldo::before { content: "Stand "; color: var(--gedimmt); font-weight: 400; }
+.tageskarte { background: var(--karte); border-radius: var(--radius); padding: 0.2rem 1rem; }
+.tag.eingeklappt .tageskarte { display: none; }
+.eintrag {
+  display: flex; align-items: center; gap: 0.8rem; min-height: 3.6rem; padding: 0.35rem 0;
+  border-bottom: 1px solid var(--rand); color: var(--text); text-decoration: none;
+  -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: pan-y;
+}
+.eintrag:last-child { border-bottom: none; }
+.eintrag-text { flex: 1; min-width: 0; }
+.eintrag .beschreibung { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eintrag .eintrag-zusatz { display: block; font-size: 0.78rem; color: var(--gedimmt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eintrag .betrag { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eintrag:focus-visible { outline: 2px solid var(--primaer); outline-offset: 2px; border-radius: 8px; }
+.eintrag.wird-gezogen { opacity: 0.35; }
+.eintrag.gehalten { background: #222734; border-radius: 14px; margin: 0 -0.5rem; padding-left: 0.5rem; padding-right: 0.5rem; box-shadow: 0 0 0 1px var(--primaer); }
+.tag.ziel .tageskarte, .tag.ziel .tageskopf { background: rgba(94, 234, 212, 0.10); }
+.zieh-geist { background: var(--karte2); border-color: var(--primaer); color: var(--text); }
+body.ziehen { touch-action: none; overscroll-behavior: contain; }
+.tag:target .tageskopf { animation: tag-markiert 2.5s ease-out; }
+@keyframes tag-markiert { from { background: rgba(94, 234, 212, 0.25); } }
+body:has(.tag:target) main { padding-bottom: calc(100vh - 6rem); }
+.hinweis-halten { text-align: center; font-size: 0.78rem; color: var(--gedimmt); margin: 1.2rem 0 0; }
+
+/* Booking page (opened by tapping a booking) */
+.detail-art { font-size: 0.85rem; color: var(--gedimmt); margin: 1.2rem 0 0; }
+.detail-name { font-size: 1.7rem; font-weight: 700; margin: 0.1rem 0 0; overflow-wrap: anywhere; }
+.detail-betrag { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.02em; margin: 0.3rem 0 0; font-variant-numeric: tabular-nums; }
+.detail-betrag.plus { color: var(--plus); }
+.detail-betrag.minus { color: var(--minus); }
+.detail-karte { background: var(--karte); border-radius: var(--radius); padding: 0.2rem 1rem; margin-top: 1.2rem; }
+.detail-zeile { display: flex; justify-content: space-between; gap: 1rem; padding: 0.85rem 0; border-bottom: 1px solid var(--rand); }
+.detail-zeile:last-child { border-bottom: none; }
+.detail-zeile .label { color: var(--gedimmt); font-size: 0.85rem; }
+.detail-zeile .wert { text-align: right; font-weight: 500; overflow-wrap: anywhere; }
+.detail-notiz { padding: 0.85rem 0; }
+.detail-notiz .label { color: var(--gedimmt); font-size: 0.85rem; }
+.detail-notiz p { margin: 0.4rem 0 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.detail-knoepfe { display: flex; gap: 0.7rem; margin-top: 1.2rem; }
+.detail-knoepfe > * { flex: 1; }
+.detail-knoepfe form { display: contents; }
+.knopf-gross {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; height: 3.2rem; border-radius: 16px;
+  font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; border: 1px solid transparent;
+}
+.knopf-gross svg { width: 1.2rem; height: 1.2rem; }
+.knopf-gross.primaer { background: var(--primaer); color: var(--auf-primaer); }
+.knopf-gross.gefahr { background: none; color: var(--minus); border-color: var(--minus); }
+
+@media (max-width: 380px) {
+  .chip { padding: 0.5rem 0.55rem; }
+  .chip .wert { font-size: 0.82rem; }
+}
+
+/* Round "+" button and top bar without brand */
+.knopf-rund { width: 3.5rem; height: 3.5rem; padding: 0; justify-content: center; border-radius: 50%; }
+.knopf-rund svg { width: 1.6rem; height: 1.6rem; }
+.topbar { justify-content: center; }
+.serienliste .eintrag-zusatz { white-space: normal; }
+
+/* Actions of a series (payments page) */
+.serien-aktionen { display: flex; flex-direction: column; gap: 0.9rem; }
+.serien-aktionen .btn { width: 100%; justify-content: center; margin-left: 0; }
+.serien-aktionen .beenden-form { display: flex; align-items: flex-end; gap: 0.6rem; }
+.serien-aktionen .beenden-form .feld { flex: 1; }
+.serien-aktionen .beenden-form .btn { width: auto; }
+
+/* Unbegrenzt / Begrenzt switch */
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; padding: 0.3rem; margin: 0 0 1rem; background: var(--karte); border: 1px solid var(--rand); border-radius: 999px; }
+.tabs a { text-align: center; padding: 0.6rem 0.5rem; border-radius: 999px; color: var(--gedimmt); text-decoration: none; font-weight: 600; font-size: 0.95rem; }
+.tabs a.aktiv { background: var(--primaer); color: var(--auf-primaer); }
+
+/* Tiles: amounts never wrap */
+.kachel { min-width: 0; }
+.kachel .wert, .kachel.haupt .wert { white-space: nowrap; font-size: clamp(0.95rem, 4.2vw, 1.3rem); }
+
+/* Investment pages */
+.seitentitel { margin: 0.4rem 0 0.1rem; font-size: 1.8rem; }
+.seiten-untertitel { margin: 0 0 1rem; }
+.chips-zwei { grid-template-columns: 1fr 1fr; }
+.monats-h { margin: 0; font-size: inherit; font-weight: inherit; }
+.verfuegbar .wert.negativ { color: var(--minus); }
+.monats-summe { margin-left: auto; font-size: 0.95rem; text-transform: none; letter-spacing: 0; }
+.abschnitt { font-size: 1rem; margin: 1.2rem 0.2rem 0.5rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.serienliste { margin-bottom: 0.8rem; }
+.eintrag-pfeil { display: inline-flex; color: var(--gedimmt); margin-left: 0.3rem; }
+.eintrag-pfeil svg { width: 1.1rem; height: 1.1rem; }
+
+/* Space between the chips and the Unbegrenzt/Begrenzt switch */
+.chips + .tabs { margin-top: 1.1rem; }
+
+/* Auswertung: category cards */
+.auswertung-block { margin-top: 1.2rem; }
+.sektion-label { margin: 0 0.2rem 0.5rem; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gedimmt); }
+.kategorie-liste { gap: 0.5rem; }
+.kategorie-details, .kategorie-details[open] { background: var(--karte); border: 1px solid var(--rand); border-radius: 16px; padding: 0.85rem 1rem; }
+.kategorie-zeile { display: grid; grid-template-columns: 1fr auto 1.2rem; align-items: center; gap: 0.45rem 0.6rem; }
+.kategorie-zeile::before { content: none; }
+.kategorie-zeile::after { content: "›"; grid-column: 3; grid-row: 1; color: var(--gedimmt); font-size: 1.3rem; line-height: 1; transition: transform 0.15s; }
+.kategorie-details[open] > summary .kategorie-zeile::after { transform: rotate(90deg); }
+.kategorie-name { grid-column: 1; grid-row: 1; font-weight: 600; }
+.kategorie-wert { grid-column: 2; grid-row: 1; font-weight: 600; }
+.kategorie-liste.ausgabe .kategorie-wert { color: var(--minus); }
+.kategorie-liste.einnahme .kategorie-wert { color: var(--plus); }
+.kategorie-balken-wrap { grid-column: 1 / -1; grid-row: 2; height: 6px; }
+.kategorie-details[open] .kategorie-balken-wrap { background: var(--karte2); }
+.kategorie-pct { display: none; }
+.kategorie-eintraege { margin-top: 0.6rem; }
+.seitentitel + .tabs { margin-top: 0.9rem; }
+
+/* Ausgaben / Einnahmen switch (buttons look like the tab links) */
+.tabs button { font: inherit; border: none; background: none; cursor: pointer; text-align: center; padding: 0.6rem 0.5rem; border-radius: 999px; color: var(--gedimmt); font-weight: 600; font-size: 0.95rem; }
+.tabs button.aktiv { background: var(--primaer); color: var(--auf-primaer); }
+.tabs-art { margin-top: 1.1rem; }
+.auswertung-block[hidden] { display: none; }
+.auswertung-block { margin-top: 0; }
+
+/* Passwort ändern */
+.passwort-karte .formular { display: flex; flex-direction: column; gap: 1rem; }
+.passwort-karte .knopf-gross { width: 100%; margin-top: 0.3rem; }
+.passwort-hinweis { margin: 0.9rem 0.3rem 0; line-height: 1.45; }
+
+/* Wide screens (computer): more room. On phones everything stays narrow. */
+@media (min-width: 900px) {
+  :root { --breite: 1080px; }
+  .untenleiste { width: min(680px, calc(100% - 2rem)); }
+  .menue-blatt { width: min(640px, 100vw); }
+  .kategorie-liste, .tage { gap: 0.7rem; }
+}
+@media (min-width: 1400px) {
+  :root { --breite: 1180px; }
+}
+
+/* Forms for new / edit booking */
+.formular-seite { max-width: 34rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1rem; }
+.formular-seite .typwahl { display: block; }
+.formular-seite .segment { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.formular-seite .feld { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; color: var(--gedimmt); }
+.formular-seite .feld input, .formular-seite .feld select { font-size: 1rem; color: var(--text); }
+.feldgruppe { display: flex; flex-direction: column; gap: 0.9rem; padding: 1.1rem; margin: 0; }
+.betrag-gross { text-align: center; align-items: center; }
+.formular-seite .betrag-gross input { width: 100%; text-align: center; font-size: clamp(2rem, 9vw, 2.8rem); font-weight: 700; padding: 0.6rem; background: transparent; border: 1px solid var(--rand); }
+.formular-seite .schalter { padding: 0.3rem 0.2rem; font-size: 1rem; color: var(--text); }
+.knopf-spalte { display: flex; flex-direction: column; gap: 0.6rem; }
+.knopf-gross { width: 100%; justify-content: center; text-align: center; padding: 0.95rem 1rem; font-size: 1rem; margin-left: 0; }
+.formular-seite .wk-info { margin: 0; }
+.seitentitel + .formular-seite, .zurueck-leiste + .seitentitel { margin-top: 0.4rem; }
+.formular.formular-seite .betrag-gross input { font-size: clamp(2rem, 9vw, 2.8rem); font-weight: 700; padding: 0.5rem; height: auto; line-height: 1.2; }
+.seitentitel + .formular-seite { margin-top: 1rem; }
+
+/* Fixed bar: everything in one row (month switch left, available amount right, arrow up) */
+.leiste-zeile { gap: 0.15rem; }
+.leiste-zeile .leiste-verfuegbar { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; padding: 0 0.6rem; line-height: 1.15; }
+.leiste-zeile .leiste-verfuegbar .wert { font-size: 1.1rem; white-space: nowrap; }
+.leiste-zeile .nach-oben { margin-left: 0; }
+.leiste-zeile .leiste-verfuegbar .label { white-space: nowrap; font-size: 0.68rem; }
+@media (max-width: 480px) {
+  .leiste-fest-inhalt { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .leiste-zeile .pfeil { width: 2rem; height: 2rem; min-width: 0; padding: 0; }
+  .leiste-zeile .leiste-monatsname { font-size: 0.9rem; padding: 0 0.2rem; min-width: 0; }
+  .leiste-zeile .leiste-verfuegbar { padding: 0 0.3rem; }
+  .leiste-zeile .leiste-verfuegbar .wert { font-size: 1rem; }
+}
+
+/* "Noch verfügbar" next to the amount, not above it */
+.leiste-zeile .leiste-verfuegbar { flex-direction: row; align-items: baseline; gap: 0.4rem; }
+.leiste-zeile .leiste-verfuegbar .label { font-size: 0.78rem; }
+@media (max-width: 480px) {
+  .leiste-zeile .pfeil { width: 1.7rem; height: 1.9rem; }
+  .leiste-zeile .pfeil svg { width: 1.2rem; height: 1.2rem; }
+  .leiste-zeile .leiste-monatsname { font-size: 0.82rem; }
+  .leiste-zeile .leiste-verfuegbar { gap: 0.25rem; padding: 0 0.2rem; }
+  .leiste-zeile .leiste-verfuegbar .label { font-size: 0.6rem; }
+  .leiste-zeile .leiste-verfuegbar .wert { font-size: 0.92rem; }
+}
+
+/* Light mode (menu switch "Darkmode" off): class "hell" on <html> */
+html.hell {
+  color-scheme: light;
+  --bg: #f6f7f9; --karte: #ffffff; --karte2: #eceef2; --text: #1b1e26; --gedimmt: #6b7280; --rand: #e1e4ea;
+  --primaer: #14b8a0; --auf-primaer: #06332c; --plus: #0d8f7a; --minus: #d4412f;
+}
+html.hell .schalter-bahn { background: #cfd3db; }
+html.hell .eintrag.gehalten { background: #eef1f5; }
+html.hell .kategorie-balken { background: rgba(212, 65, 47, 0.7); }
+html.hell .kategorie-balken.einnahme { background: rgba(13, 143, 122, 0.7); }
+html.hell .flash.ok { background: rgba(13, 143, 122, 0.12); }
+html.hell .flash.fehler { background: rgba(212, 65, 47, 0.12); }
+html.hell .kat-x:hover, html.hell .kat-x:focus-visible { background: rgba(212, 65, 47, 0.12); }
+html.hell .liste.anstehend tr.aktuell td { background: rgba(13, 143, 122, 0.08); }
+html.hell .untenleiste { box-shadow: 0 6px 24px rgba(20, 24, 33, 0.12); }
+html.hell .knopf-neu { box-shadow: 0 8px 20px rgba(20, 184, 160, 0.3); }
+html.hell .fenster::backdrop, html.hell .menue-blatt::backdrop { background: rgba(20, 24, 33, 0.45); }
+html.hell .monat-knopf.gewaehlt { color: var(--auf-primaer); }
+html.hell .monatsnav .pfeil.ziel, html.hell .leiste-fest .pfeil.ziel { background: rgba(13, 143, 122, 0.15); }
+html.hell .tag.ziel .tageskarte, html.hell .tag.ziel .tageskopf { background: rgba(13, 143, 122, 0.08); }
+html.hell .leiste-fest { border-bottom-color: var(--rand); }
+
+/* Year switch on the series payments page */
+.jahr-wechsel { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-weight: 600; font-size: 1rem; color: var(--text); }
+.jahr-wechsel .pfeil { width: 2rem; height: 2rem; }
+.kachel:has(.jahr-wechsel) { text-align: center; }
+.kachel:has(.jahr-wechsel) .wert { display: block; text-align: center; }
+.kachel .jahr-wechsel > span { font-size: 1.1rem; }
+
+/* Hauptseite: jeder Tag als eine Karte (Kopf + Buchungen im selben Rahmen) */
+.tage { display: flex; flex-direction: column; gap: 0.7rem; margin-top: 0.8rem; }
+.tag { margin-bottom: 0; background: var(--karte); border-radius: var(--radius); overflow: hidden; }
+.tag .tageskopf { margin: 0; padding: 0.85rem 1rem; border-radius: 0; }
+.tag .tageskarte { background: transparent; border-radius: 0; padding: 0 1rem; border-top: 1px solid var(--rand); }
+.tag.eingeklappt .tageskarte { display: none; }
+.tag.ziel { background: rgba(94, 234, 212, 0.10); }
+html.hell .tag.ziel { background: rgba(13, 143, 122, 0.08); }
+.tag.ziel .tageskarte, .tag.ziel .tageskopf { background: transparent; }
+.tag:target .tageskopf { animation: none; }
+
+/* Beträge ohne Vorzeichen-Farbe (Investment) in Textfarbe, weiß im Darkmode */
+.betrag:not(.plus):not(.minus):not(.saldo), .monats-summe:not(.plus):not(.minus) { color: var(--text); }
+.chip .wert:not(.plus):not(.minus), .verfuegbar .wert:not(.negativ) { color: var(--text); }
+
+/* Unterbuchungen auf der Detailseite */
+.unter-karte { margin-top: 1.4rem; }
+.unter-titel { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gedimmt); margin: 0 0 0 0.3rem; }
+.unter-zeile { align-items: center; }
+.unter-text { min-width: 0; overflow-wrap: anywhere; }
+.unter-text .label { font-size: 0.8rem; }
+.unter-rechts { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.unter-rechts form { display: inline; margin: 0; }
+.unter-knopf { display: inline-flex; background: none; border: none; padding: 0.3rem; color: var(--gedimmt); cursor: pointer; border-radius: 6px; }
+.unter-knopf .icon { width: 1.05rem; height: 1.05rem; }
+.unter-neu { margin-top: 0.8rem; background: var(--karte); border-radius: var(--radius); padding: 0.2rem 1rem; }
+.unter-neu > summary { cursor: pointer; padding: 0.85rem 0; font-weight: 500; list-style: none; display: flex; align-items: center; gap: 0.4rem; }
+.unter-neu > summary::-webkit-details-marker { display: none; }
+.unter-form { display: flex; flex-direction: column; gap: 0.9rem; padding: 0.2rem 0 1.1rem; }
+.unter-form .feld { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; color: var(--gedimmt); }
+.unter-form .feld input[type=text] { width: 100%; padding: 0.6rem 0.75rem; border: 1px solid var(--rand); border-radius: 12px; font: inherit; font-size: 1rem; color: var(--text); background: transparent; }
+.unter-form .knopf-spalte { display: flex; flex-direction: column; gap: 0.6rem; }
+.unter-neu > summary svg { flex: none; width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.unter-neu > summary .klein { margin-left: auto; white-space: nowrap; }
+.unter-notiz { display: block; font-size: 0.8rem; font-weight: 400; color: var(--gedimmt); }
+
+/* In Formularen, die untereinander angeordnet sind, darf "Beschreibung" nicht in die Höhe wachsen */
+.formular.senkrecht input[name=beschreibung],
+.formular-seite input[name=beschreibung],
+.feldgruppe input[name=beschreibung],
+.unter-form input[name=beschreibung] { flex: none; }
+
+/* Sicherheitsabfrage: Buchung verändert den heutigen Kontostand */
+.bestaetigung { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(0, 0, 0, 0.6); overflow-y: auto; }
+.bestaetigung-karte { width: min(26rem, 100%); background: var(--karte); border: 1px solid var(--rand); border-radius: 16px; padding: 1.3rem; }
+.warn-titel { margin: 0; font-size: 1.15rem; color: #f0b86a; }
+html.hell .warn-titel { color: #b7791f; }
+.bestaetigung-karte p { margin: 0.4rem 0 0; }
+.warn-zeilen { margin-top: 1rem; background: var(--bg); }
+.bestaetigung .detail-zeile .wert { text-align: right; }
+.bestaetigung .knopf-spalte { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 1.1rem; }
+.bestaetigung .knopf-gross { width: 100%; text-align: center; justify-content: center; box-sizing: border-box; }
+
+/* Eingeklappter Tag: Anzahl der Buchungen in Klammern neben dem Datum */
+.tag-anzahl { display: none; margin-left: 0.2rem; font-weight: 400; }
+.tag.eingeklappt .tag-anzahl { display: inline; }
+.kat-liste li.aktiv { background: var(--karte2); box-shadow: inset 0 0 0 1px var(--primaer); }

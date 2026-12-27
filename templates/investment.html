@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_icons.html" import calendar, chevron_down, chevron_left, chevron_right %}
+{% block title %}Investment {{ month | month_name }} · Finanzen{% endblock %}
+
+{% block content %}
+<h1 class="seitentitel">Investment</h1>
+<p class="gedimmt klein seiten-untertitel">Alle Kategorien, die „Investment“ enthalten</p>
+
+<nav class="tabs" aria-label="Zeitraum">
+  <a class="aktiv" href="{{ url_for('investment', month=month) }}">Monat</a>
+  <a href="{{ url_for('investment_year', year=month[:4]|int) }}">Jahr</a>
+</nav>
+
+<div class="monatsnav">
+  <a class="pfeil" href="{{ url_for('investment', month=prev_month) }}" title="Vormonat" aria-label="Vormonat">{{ chevron_left() }}</a>
+  <h2 class="monats-h"><button type="button" class="monatsname monat-oeffnen" title="Monat oder Jahr wählen">{{ month | month_name }}{{ calendar() }}</button></h2>
+  <a class="pfeil" href="{{ url_for('investment', month=next_month) }}" title="Nächster Monat" aria-label="Nächster Monat">{{ chevron_right() }}</a>
+</div>
+{% if not is_current %}
+  <p style="text-align:center;margin:0.2rem 0 0"><a class="btn klein" href="{{ url_for('investment') }}">Zum aktuellen Monat</a></p>
+{% endif %}
+
+<dialog id="monat-dialog" class="fenster monat-wahl" data-url="{{ url_for('investment', month='0000-00') }}" data-monat="{{ month }}">
+  <div class="jahr-nav">
+    <button type="button" class="btn" id="jahr-zurueck" title="Vorjahr" aria-label="Vorjahr">‹</button>
+    <strong id="jahr-anzeige"></strong>
+    <button type="button" class="btn" id="jahr-vor" title="Nächstes Jahr" aria-label="Nächstes Jahr">›</button>
+  </div>
+  <div class="monat-raster" id="monat-raster"></div>
+  <div class="fenster-aktionen">
+    <a class="btn" href="{{ url_for('investment') }}">Heute</a>
+    <button type="button" class="btn" id="monat-schliessen">Schließen</button>
+  </div>
+</dialog>
+
+<section class="verfuegbar" aria-label="Investiert">
+  <span class="label">Investiert im {{ (month | month_name).split(' ')[0] }}</span>
+  <span class="wert">{{ balance | abs | eur }}</span>
+</section>
+<section class="chips chips-zwei">
+  <div class="chip"><span class="label">Einnahmen</span><span class="wert">{{ total_income | eur }}</span></div>
+  <div class="chip"><span class="label">Ausgaben</span><span class="wert">{{ total_expenses | eur }}</span></div>
+</section>
+
+{% macro eintrag_liste(items) %}
+<div class="tage">
+  {% for day, day_entries in items | groupby('datum') | reverse %}
+  <section class="tag" id="tag-{{ day }}" data-datum="{{ day }}">
+    <button type="button" class="tageskopf tag-toggle" aria-expanded="true" title="Tag ein- oder ausklappen">
+      {{ chevron_down() }}<span class="tagesname">{{ day | day_name }}</span><span class="tag-anzahl" style="display:inline">({{ day_entries | length }})</span>
+    </button>
+    <div class="tageskarte">
+    {% for entry in day_entries %}
+      <a class="eintrag" draggable="false"
+         href="{{ url_for('view_occurrence', rid=entry.id, number=entry.number, zurueck=request.full_path.rstrip('?')) if entry.is_recurring else url_for('view_transaction', tid=entry.id, zurueck=request.full_path.rstrip('?')) }}">
+        <span class="eintrag-text">
+          <span class="beschreibung">{{ entry.beschreibung }}</span>
+          {% set zusatz = [] %}
+          {% if entry.kategorie %}{% set _ = zusatz.append(entry.kategorie) %}{% endif %}
+          {% if entry.is_recurring %}{% set _ = zusatz.append(entry.intervall_monate | rhythm) %}{% endif %}
+          {% if zusatz %}<span class="eintrag-zusatz">{{ zusatz | join(' · ') }}</span>{% endif %}
+        </span>
+        <span class="betrag">{{ entry.betrag_cent | eur }}</span>
+      </a>
+    {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% if entries %}
+{% include "_art_tabs.html" %}
+<div class="tage-leiste"><button type="button" class="link" id="tage-alle">Alle Tage einklappen</button></div>
+<section class="auswertung-block" data-art="ausgabe">
+  {% if n_expense %}{{ eintrag_liste(entries | selectattr('typ', 'equalto', 'ausgabe') | list) }}
+  {% else %}<p class="gedimmt" style="text-align:center;margin-top:1.5rem">Keine Ausgaben in {{ month | month_name }}.</p>{% endif %}
+</section>
+<section class="auswertung-block" data-art="einnahme">
+  {% if n_income %}{{ eintrag_liste(entries | selectattr('typ', 'equalto', 'einnahme') | list) }}
+  {% else %}<p class="gedimmt" style="text-align:center;margin-top:1.5rem">Keine Einnahmen in {{ month | month_name }}.</p>{% endif %}
+</section>
+{% else %}
+  <p class="gedimmt" style="text-align:center;margin-top:2rem">Keine Investment-Buchungen in {{ month | month_name }}.</p>
+  <p class="gedimmt klein" style="text-align:center">Hier erscheinen alle Buchungen, deren Kategorie „Investment“ enthält, zum Beispiel „Investment ETF“.</p>
+{% endif %}
+<script src="{{ url_for('static', filename='month-picker.js') }}" defer></script>
+<script src="{{ url_for('static', filename='collapse-days.js') }}" defer></script>
+{% endblock %}

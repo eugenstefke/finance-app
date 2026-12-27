@@ -3,7 +3,7 @@
 // they are never cached. Only static files (styles, icons, offline page) are cached,
 // so the app starts quickly and shows a notice instead of an error page when offline.
 
-const CACHE = "finanzen-v1";
+const CACHE = "finanzen-v5";
 const OFFLINE_PAGE = "/static/offline.html";
 const PRECACHE = [
   OFFLINE_PAGE,

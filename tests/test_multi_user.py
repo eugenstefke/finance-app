@@ -126,7 +126,7 @@ def test_reset_demo(demo):
     demo.post("/buchung", data={"typ": "ausgabe", "datum": date.today().isoformat(),
                                 "beschreibung": "Unsinn vom Besucher", "betrag": "999"})
     with db.connect() as conn:
-        db.add_transaction(conn, 1, "2026-10-01", "Eigene Buchung", "", 100, "ausgabe")
+        db.add_transaction(conn, 1, "2026-10-01", "Eigene Buchung", "", "", 100, "ausgabe")
         uid = reset_demo.reset(conn)
         demo_descriptions = [t["beschreibung"] for t in db.all_transactions(conn, uid)]
         assert "Unsinn vom Besucher" not in demo_descriptions
@@ -175,3 +175,76 @@ def test_migration_single_account(tmp_path):
         assert [r["beschreibung"] for r in db.all_recurring(c, 1)] == ["Miete"]
         assert db.set_user(c, "anna", "hash2") == 2
         assert db.all_transactions(c, 2) == []
+
+
+def test_category_suggestions_only_own(two_users):
+    eugen, anna = two_users
+    eugen.post("/buchung", data={"typ": "ausgabe", "datum": "2026-10-15", "beschreibung": "Arzt",
+                                 "kategorie": "Geheimkategorie", "betrag": "50"})
+    anna.post("/buchung", data={"typ": "ausgabe", "datum": "2026-10-20", "beschreibung": "Kino",
+                                "kategorie": "Freizeit", "betrag": "10"})
+
+    page_anna = anna.get("/buchung/neu?typ=ausgabe").get_data(as_text=True)
+    assert 'data-name="Freizeit"' in page_anna
+    assert "Geheimkategorie" not in page_anna
+    assert "Freizeit" not in eugen.get("/buchung/neu?typ=ausgabe").get_data(as_text=True)
+
+
+def test_remove_category_only_own(two_users):
+    eugen, anna = two_users
+    for browser, description in ((eugen, "Arzt"), (anna, "Kino")):
+        browser.post("/buchung", data={"typ": "ausgabe", "datum": "2026-10-15", "beschreibung": description,
+                                       "kategorie": "Freizeit", "betrag": "10"})
+
+    assert eugen.post("/kategorie/entfernen", data={"kategorie": "Freizeit"}).status_code == 204
+
+    with db.connect() as conn:
+        assert db.category_names(conn, 1) == []
+        assert db.category_names(conn, 2) == ["Freizeit"]
+
+
+def test_remove_category_checks_csrf(app, two_users):
+    eugen, _ = two_users
+    app.config["CSRF_ENABLED"] = True
+    assert eugen.post("/kategorie/entfernen", data={"kategorie": "Freizeit"}).status_code == 400
+
+
+def test_investment_only_own(two_users):
+    eugen, anna = two_users
+    eugen.post("/buchung", data={"typ": "ausgabe", "datum": "2026-10-15", "beschreibung": "Eugens ETF",
+                                 "kategorie": "Investment", "betrag": "50"})
+    anna.post("/buchung", data={"typ": "ausgabe", "datum": "2026-10-16", "beschreibung": "Annas Aktie",
+                                "kategorie": "Investment", "betrag": "70"})
+    page = anna.get("/investment/2026-10").get_data(as_text=True)
+    assert "Annas Aktie" in page and "Eugens ETF" not in page
+
+
+def test_edit_series_only_own(two_users):
+    eugen, anna = two_users
+    eugen.post("/wiederkehrend", data={"typ": "ausgabe", "beschreibung": "Geheim", "betrag": "10",
+                                       "intervall_monate": "1", "start_datum": "2026-01-01", "end_datum": ""})
+    assert anna.get("/wiederkehrend/1/bearbeiten").status_code == 404
+    assert anna.post("/wiederkehrend/1/bearbeiten", data={
+        "typ": "ausgabe", "beschreibung": "Gehackt", "betrag": "1", "intervall_monate": "1",
+        "start_datum": "2026-01-01", "end_datum": ""}).status_code == 404
+    with db.connect() as conn:
+        assert db.get_recurring(conn, 1, 1)["beschreibung"] == "Geheim"
+
+
+def test_day_timer_only_for_eugen_stefke(app, two_users, monkeypatch):
+    import main
+    monkeypatch.setattr(main, "_today", lambda: date(2026, 11, 16))
+    with db.connect() as conn:
+        db.set_user(conn, "EugenStefke", auth.hash_password("noch-ein-passwort-123"))
+    me = app.test_client()
+    assert me.post("/login", data={"benutzername": "EugenStefke", "passwort": "noch-ein-passwort-123"}).status_code == 302
+
+    page = me.get("/monat/2026-11").get_data(as_text=True)
+    assert 'class="tagestimer"' in page and "14 Tage" in page and "bis 30.11." in page
+    monkeypatch.setattr(main, "_today", lambda: date(2026, 11, 29))
+    assert "1 Tag<" in me.get("/monat/2026-11").get_data(as_text=True)
+
+    eugen, anna = two_users   # other accounts do not see it
+    assert "tagestimer" not in eugen.get("/monat/2026-11").get_data(as_text=True)
+    assert "tagestimer" not in anna.get("/monat/2026-11").get_data(as_text=True)
+    assert "tagestimer" not in app.test_client().get("/login").get_data(as_text=True)

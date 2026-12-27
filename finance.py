@@ -94,10 +94,11 @@ def month_label(month: str) -> str:
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 
 
-def day_label(iso_date: str) -> str:
-    """'2026-10-15' -> 'Donnerstag, 15. Oktober'."""
+def day_label(iso_date: str, short: bool = False) -> str:
+    """'2026-10-15' -> 'Donnerstag, 15. Oktober' (short: 'Do, 15. Oktober')."""
     d = date.fromisoformat(iso_date)
-    return f"{WEEKDAYS[d.weekday()]}, {d.day}. {MONTH_NAMES[d.month - 1]}"
+    weekday = WEEKDAYS[d.weekday()]
+    return f"{weekday[:2] if short else weekday}, {d.day}. {MONTH_NAMES[d.month - 1]}"
 
 
 def day_total(entries) -> int:
@@ -125,6 +126,19 @@ def clamped_date(month: str, day: int) -> str:
 # --- Recurring transactions ------------------------------------------------------
 
 RHYTHMS = {1: "monatlich", 3: "alle 3 Monate", 6: "halbjährlich", 12: "jährlich"}
+
+
+def days_until_day(today_iso: str, day: int = 30) -> tuple[int, str]:
+    """Days from today until the next `day`-th of a month, and that date (YYYY-MM-DD).
+
+    Today counts as 0 days when it is that day itself. Months that are too short (February)
+    use their last day. After the date has passed, the next month is meant.
+    """
+    month = month_of(today_iso)
+    target = clamped_date(month, day)
+    if target < today_iso:
+        target = clamped_date(shift_month(month, 1), day)
+    return (date.fromisoformat(target) - date.fromisoformat(today_iso)).days, target
 
 
 def rhythm_label(interval_months: int) -> str:
@@ -234,12 +248,21 @@ def upcoming_occurrences(r, overrides, today: str, limit: int | None = None) -> 
     return result if limit is None else result[:limit]
 
 
+def all_occurrences(r, overrides, limit: int | None = None) -> list:
+    """All occurrences of series r from its start date on (also the past ones), sorted by date.
+
+    Same rules as `upcoming_occurrences`: changed ones use their values, deleted ones are left out.
+    Series without end date need a `limit`.
+    """
+    return upcoming_occurrences(r, overrides, "0001-01-01", limit)
+
+
 # --- Category overview -----------------------------------------------------------
 
 def category_totals(entries, typ: str) -> list[dict]:
     """Groups entries of the given type by category; empty category → 'Sonstiges'.
 
-    Returns list of {kategorie, betrag_cent} sorted by amount descending.
+    Returns list of {kategorie, betrag_cent}, the highest amount first; equal amounts alphabetically.
     """
     totals: dict[str, int] = {}
     for e in entries:
@@ -249,17 +272,74 @@ def category_totals(entries, typ: str) -> list[dict]:
         totals[cat] = totals.get(cat, 0) + e["betrag_cent"]
     return sorted(
         [{"kategorie": k, "betrag_cent": v} for k, v in totals.items()],
-        key=lambda x: x["kategorie"].lower(),
+        key=lambda x: (-x["betrag_cent"], x["kategorie"].lower()),
     )
+
+
+def balance_until(transactions, recurring, overrides, iso_date: str) -> int:
+    """Account balance at the end of `iso_date` (carry-over plus all bookings up to that day)."""
+    summary = month_summary(transactions, recurring, month_of(iso_date), overrides)
+    return summary["carry_over"] + day_total([e for e in summary["entries"] if e["datum"] <= iso_date])
+
+
+def with_subs(entries, subs) -> list:
+    """Splits entries with sub-bookings for the category views (month, year, investment).
+
+    `subs` is {("buchung" | "serie", id): [sub-bookings]}. The sub-bookings count in their own
+    category, the rest stays in the category of the main booking, so the total does not change.
+    If the sub-bookings exceed the amount of an entry (e.g. one occurrence was changed to a smaller
+    amount), the entry stays as it is. Sub-bookings keep the link to their main booking.
+    """
+    result = []
+    for e in entries:
+        parts = subs.get(("serie" if e["is_recurring"] else "buchung", e["id"]))
+        total = sum(p["betrag_cent"] for p in parts) if parts else 0
+        if not parts or total > e["betrag_cent"]:
+            result.append(e)
+            continue
+        if e["betrag_cent"] > total:
+            result.append({**e, "betrag_cent": e["betrag_cent"] - total})
+        for p in parts:
+            result.append({**e, "beschreibung": f"{e['beschreibung']} · {p['beschreibung']}",
+                           "kategorie": p["kategorie"], "betrag_cent": p["betrag_cent"],
+                           "notiz": p["notiz"] if "notiz" in p.keys() else ""})
+    return result
+
+
+INVESTMENT_KEYWORD = "investment"
+
+
+def is_investment(entry) -> bool:
+    """True if the category contains "Investment" (any capitalisation), e.g. "Investment ETF"."""
+    return INVESTMENT_KEYWORD in (entry["kategorie"] or "").casefold()
 
 
 def category_expenses(entries) -> list[dict]:
     return category_totals(entries, EXPENSE)
 
 
+# --- Recurring overview ----------------------------------------------------------
+
+def recurring_totals(series_list) -> dict:
+    """Income and expenses of recurring series, converted to one month.
+
+    A quarterly 300 € counts as 100 € per month. For series with an end date
+    `income_total` / `expenses_total` also add up the whole term
+    (amount x number of occurrences); unlimited series count as 0 there.
+    """
+    totals = {"income_month": 0, "expenses_month": 0, "income_total": 0, "expenses_total": 0}
+    for r in series_list:
+        kind = "income" if r["typ"] == INCOME else "expenses"
+        totals[f"{kind}_month"] += round(r["betrag_cent"] / r["intervall_monate"])
+        totals[f"{kind}_total"] += r["betrag_cent"] * (occurrence_count(r) or 0)
+    totals["balance_month"] = totals["income_month"] - totals["expenses_month"]
+    totals["balance_total"] = totals["income_total"] - totals["expenses_total"]
+    return totals
+
+
 # --- Monthly overview ------------------------------------------------------------
 
-_OVERRIDE_FIELDS = ("datum", "beschreibung", "kategorie", "betrag_cent", "typ")
+_OVERRIDE_FIELDS = ("datum", "beschreibung", "kategorie", "notiz", "betrag_cent", "typ")
 
 
 def _signed(r) -> int:

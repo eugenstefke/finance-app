@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_icons.html" import chevron_left, chevron_right, chevron_down %}
+{% block title %}Investment {{ year }} · Finanzen{% endblock %}
+
+{% block content %}
+<h1 class="seitentitel">Investment</h1>
+<p class="gedimmt klein seiten-untertitel">Alle Kategorien, die „Investment“ enthalten</p>
+
+<nav class="tabs" aria-label="Zeitraum">
+  <a href="{{ url_for('investment') }}">Monat</a>
+  <a class="aktiv" href="{{ url_for('investment_year', year=year) }}">Jahr</a>
+</nav>
+
+<div class="monatsnav">
+  <a class="pfeil" href="{{ url_for('investment_year', year=prev_year) }}" title="Vorjahr" aria-label="Vorjahr">{{ chevron_left() }}</a>
+  <h2 class="monats-h"><span class="monatsname">{{ year }}</span></h2>
+  <a class="pfeil" href="{{ url_for('investment_year', year=next_year) }}" title="Nächstes Jahr" aria-label="Nächstes Jahr">{{ chevron_right() }}</a>
+</div>
+{% if not is_current_year %}
+  <p style="text-align:center;margin:0.2rem 0 0"><a class="btn klein" href="{{ url_for('investment_year') }}">Dieses Jahr</a></p>
+{% endif %}
+
+<section class="verfuegbar" aria-label="Investiert">
+  <span class="label">Investiert {{ year }}</span>
+  <span class="wert">{{ balance | abs | eur }}</span>
+</section>
+<section class="chips chips-zwei">
+  <div class="chip"><span class="label">Einnahmen</span><span class="wert">{{ total_income | eur }}</span></div>
+  <div class="chip"><span class="label">Ausgaben</span><span class="wert">{{ total_expenses | eur }}</span></div>
+</section>
+
+{% macro monats_liste(items) %}
+<div class="tage">
+  {% for month, month_entries, balance_m in items %}
+  <section class="tag" id="tag-{{ month }}" data-datum="{{ month }}">
+    <button type="button" class="tageskopf tag-toggle" aria-expanded="true" title="Monat ein- oder ausklappen">
+      {{ chevron_down() }}<span class="tagesname">{{ month | month_name }}</span><span class="tag-anzahl" style="display:inline">({{ month_entries | length }})</span>
+      <span class="monats-summe betrag">{{ balance_m | abs | eur }}</span>
+    </button>
+    <div class="tageskarte">
+    {% for entry in month_entries %}
+      <a class="eintrag" draggable="false"
+         href="{{ url_for('view_occurrence', rid=entry.id, number=entry.number, zurueck=request.full_path.rstrip('?')) if entry.is_recurring else url_for('view_transaction', tid=entry.id, zurueck=request.full_path.rstrip('?')) }}">
+        <span class="eintrag-text">
+          <span class="beschreibung">{{ entry.beschreibung }}</span>
+          {% set zusatz = [entry.datum | date] %}
+          {% if entry.kategorie %}{% set _ = zusatz.append(entry.kategorie) %}{% endif %}
+          {% if entry.is_recurring %}{% set _ = zusatz.append(entry.intervall_monate | rhythm) %}{% endif %}
+          <span class="eintrag-zusatz">{{ zusatz | join(' · ') }}</span>
+        </span>
+        <span class="betrag">{{ entry.betrag_cent | eur }}</span>
+      </a>
+    {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% if entries %}
+{% include "_art_tabs.html" %}
+<div class="tage-leiste"><button type="button" class="link" id="tage-alle" data-wort="Monate">Alle Monate einklappen</button></div>
+<section class="auswertung-block" data-art="ausgabe">
+  {% if months_expense %}{{ monats_liste(months_expense) }}
+  {% else %}<p class="gedimmt" style="text-align:center;margin-top:1.5rem">Keine Ausgaben in {{ year }}.</p>{% endif %}
+</section>
+<section class="auswertung-block" data-art="einnahme">
+  {% if months_income %}{{ monats_liste(months_income) }}
+  {% else %}<p class="gedimmt" style="text-align:center;margin-top:1.5rem">Keine Einnahmen in {{ year }}.</p>{% endif %}
+</section>
+{% else %}
+  <p class="gedimmt" style="text-align:center;margin-top:2rem">Keine Investment-Buchungen in {{ year }}.</p>
+  <p class="gedimmt klein" style="text-align:center">Hier erscheinen alle Buchungen, deren Kategorie „Investment“ enthält, zum Beispiel „Investment ETF“.</p>
+{% endif %}
+<script src="{{ url_for('static', filename='collapse-days.js') }}" defer></script>
+{% endblock %}

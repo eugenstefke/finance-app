@@ -14,3 +14,32 @@
 {% macro trash() -%}
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
 {%- endmacro %}
+
+{% macro chevron_down() -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+{%- endmacro %}
+
+{% macro calendar() -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+{%- endmacro %}
+
+{% macro arrow_left() -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+{%- endmacro %}
+
+{# Link back to the month overview; `month` (YYYY-MM) opens that month, otherwise the current one #}
+{% macro back_to_month(month=None) -%}
+<a class="btn klein zurueck" href="{{ url_for('show_month', month=month) if month else url_for('index') }}">{{ arrow_left() }} Monat</a>
+{%- endmacro %}
+
+{% macro plus() -%}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+{%- endmacro %}
+
+{% macro chevron_left() -%}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+{%- endmacro %}
+
+{% macro chevron_right() -%}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+{%- endmacro %}

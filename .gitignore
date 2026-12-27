@@ -2,6 +2,7 @@
 finanzen.db
 finanzen.db-journal
 .secret_key
+sicherungen/
 
 # Environment and tools
 .venv/

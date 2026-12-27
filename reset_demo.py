@@ -28,7 +28,7 @@ def _add_sample_data(conn, uid, today: date) -> None:
         ("Handyvertrag", "Kommunikation", 2499, fin.EXPENSE, 1, year_start),
         ("Kfz-Versicherung", "Auto", 42000, fin.EXPENSE, 12, f"{today.year}-01-10"),
     ]:
-        db.add_recurring(conn, uid, description, category, amount_cents, kind, interval, start, None)
+        db.add_recurring(conn, uid, description, category, "", amount_cents, kind, interval, start, None)
     for iso_date, description, category, amount_cents, kind in [
         (f"{prev_month}-05", "Wocheneinkauf", "Lebensmittel", 8735, fin.EXPENSE),
         (f"{prev_month}-19", "Tanken", "Auto", 6420, fin.EXPENSE),
@@ -36,7 +36,7 @@ def _add_sample_data(conn, uid, today: date) -> None:
         (f"{month}-08", "Flohmarkt", "Sonstiges", 4500, fin.INCOME),
         (f"{month}-12", "Restaurant", "Freizeit", 5680, fin.EXPENSE),
     ]:
-        db.add_transaction(conn, uid, iso_date, description, category, amount_cents, kind)
+        db.add_transaction(conn, uid, iso_date, description, category, "", amount_cents, kind)
 
 
 def reset(conn, today: date | None = None) -> int:

@@ -1,245 +1,119 @@
 {% extends "base.html" %}
-{% from "_icons.html" import arrow_up, grip, pencil, trash %}
+{% from "_icons.html" import calendar, chevron_down, arrow_up, plus, chevron_left, chevron_right %}
 {% block title %}{{ summary.month | month_name }} · Finanzen{% endblock %}
 
 {% block content %}
+{# Header: ‹ month year (calendar) › #}
 <div class="monatsnav">
-  <a class="btn" href="{{ url_for('show_month', month=prev_month) }}" title="Vormonat" data-zielmonat="{{ prev_month }}">‹</a>
-  <h1>{{ summary.month | month_name }}</h1>
-  <a class="btn" href="{{ url_for('show_month', month=next_month) }}" title="Nächster Monat" data-zielmonat="{{ next_month }}">›</a>
-  {% if not is_current %}
-    <a class="btn klein" href="{{ url_for('index') }}">Heute</a>
-  {% endif %}
-  <a class="btn klein" href="{{ url_for('category_overview', month=summary.month) }}">Kategorien</a>
+  <a class="pfeil" href="{{ url_for('show_month', month=prev_month) }}" title="Vormonat" aria-label="Vormonat" data-zielmonat="{{ prev_month }}">{{ chevron_left() }}</a>
+  <h1><button type="button" class="monatsname monat-oeffnen" title="Monat oder Jahr wählen">{{ summary.month | month_name }}{{ calendar() }}</button></h1>
+  <a class="pfeil" href="{{ url_for('show_month', month=next_month) }}" title="Nächster Monat" aria-label="Nächster Monat" data-zielmonat="{{ next_month }}">{{ chevron_right() }}</a>
+</div>
+{% if not is_current %}
+  <p style="text-align:center;margin:0.2rem 0 0"><a class="btn klein" href="{{ url_for('index') }}">Zum aktuellen Monat</a></p>
+{% endif %}
+
+{# Choose any month: year with ‹ ›, then one of the twelve months (static/month-picker.js) #}
+<dialog id="monat-dialog" class="fenster monat-wahl" data-url="{{ url_for('show_month', month='0000-00') }}" data-monat="{{ summary.month }}">
+  <div class="jahr-nav">
+    <button type="button" class="btn" id="jahr-zurueck" title="Vorjahr" aria-label="Vorjahr">‹</button>
+    <strong id="jahr-anzeige"></strong>
+    <button type="button" class="btn" id="jahr-vor" title="Nächstes Jahr" aria-label="Nächstes Jahr">›</button>
+  </div>
+  <div class="monat-raster" id="monat-raster"></div>
+  <div class="fenster-aktionen">
+    <a class="btn" href="{{ url_for('index') }}">Heute</a>
+    <button type="button" class="btn" id="monat-schliessen">Schließen</button>
+  </div>
+</dialog>
+
+<section class="verfuegbar" aria-label="Noch verfügbar">
+  <span class="label">Noch verfügbar</span>
+  <span class="wert {{ 'negativ' if summary.available < 0 }}">{{ summary.available | eur }}</span>
+</section>
+<section class="chips">
+  <div class="chip"><span class="label">Übertrag</span><span class="wert {{ 'minus' if summary.carry_over < 0 }}">{{ summary.carry_over | eur }}</span></div>
+  <div class="chip"><span class="label">Einnahmen</span><span class="wert plus">+{{ summary.income | eur }}</span></div>
+  <div class="chip"><span class="label">Ausgaben</span><span class="wert minus">−{{ summary.expenses | eur }}</span></div>
+</section>
+
+{# Bar that stays at the top once the header has been scrolled away: month, available amount, new booking #}
+<div class="leiste-fest" id="leiste">
+  <div class="leiste-fest-inhalt">
+    <div class="leiste-zeile">
+      <a class="pfeil" href="{{ url_for('show_month', month=prev_month) }}" title="Vormonat" aria-label="Vormonat" data-zielmonat="{{ prev_month }}">{{ chevron_left() }}</a>
+      <span class="leiste-monatsname">{{ summary.month | month_name }}</span>
+      <a class="pfeil" href="{{ url_for('show_month', month=next_month) }}" title="Nächster Monat" aria-label="Nächster Monat" data-zielmonat="{{ next_month }}">{{ chevron_right() }}</a>
+      <button type="button" class="pfeil monat-oeffnen" title="Monat oder Jahr wählen" aria-label="Monat oder Jahr wählen" style="border:none;background:none;cursor:pointer">{{ calendar() }}</button>
+      <div class="leiste-verfuegbar">
+        <span class="label">Noch verfügbar</span>
+        <span class="wert {{ 'negativ' if summary.available < 0 }}">{{ summary.available | eur }}</span>
+      </div>
+      <button type="button" class="pfeil nach-oben" title="Nach oben" aria-label="Nach oben" style="border:none;background:none;cursor:pointer">{{ arrow_up() }}</button>
+    </div>
+  </div>
 </div>
 
-<section class="kacheln">
-  <div class="kachel">
-    <span class="label">Übertrag aus Vormonat</span>
-    <span class="wert {{ 'minus' if summary.carry_over < 0 }}">{{ summary.carry_over | eur }}</span>
-  </div>
-  <div class="kachel">
-    <span class="label">Einnahmen</span>
-    <span class="wert plus">+ {{ summary.income | eur }}</span>
-  </div>
-  <div class="kachel">
-    <span class="label">Ausgaben</span>
-    <span class="wert minus">− {{ summary.expenses | eur }}</span>
-  </div>
-  <div class="kachel haupt {{ 'negativ' if summary.available < 0 else 'positiv' }}">
-    <span class="label">Noch verfügbar</span>
-    <span class="wert">{{ summary.available | eur }}</span>
-  </div>
-</section>
-
-<script>
-  // Apply the display options before the list is drawn (no flicker)
-  for (const option of ["tagessumme", "tagessaldo"])
-    document.documentElement.classList.toggle("zeige-" + option, localStorage.getItem("zeige-" + option) === "1");
-</script>
-
-<section class="karte neu-leiste">
-  {# Month switcher and arrow: only visible once the month heading has been scrolled away #}
-  <div class="leiste-monat">
-    <button type="button" class="btn klein nach-oben" title="Nach oben" aria-label="Nach oben">{{ arrow_up() }}</button>
-    <a class="btn klein" href="{{ url_for('show_month', month=prev_month) }}" title="Vormonat" data-zielmonat="{{ prev_month }}">‹</a>
-    <span class="leiste-monatsname">{{ summary.month | month_name }}</span>
-    <a class="btn klein" href="{{ url_for('show_month', month=next_month) }}" title="Nächster Monat" data-zielmonat="{{ next_month }}">›</a>
-  </div>
-  <div class="neu-knoepfe">
-    <a class="btn neu ausgabe" href="{{ url_for('new_form', typ='ausgabe', datum=default_date) }}">Ausgabe</a>
-    <a class="btn neu einnahme" href="{{ url_for('new_form', typ='einnahme', datum=default_date) }}">Einnahme</a>
-  </div>
-  <div class="anzeige-optionen">
-    <span class="gedimmt">Anzeigen:</span>
-    <label><input type="checkbox" data-option="tagessumme"> Tagessumme</label>
-    <label><input type="checkbox" data-option="tagessaldo"> Tagessaldo</label>
-  </div>
-</section>
-
-<script>
-// The bar stays at the top while scrolling; days jumped to must not end up behind it
-const bar = document.querySelector(".neu-leiste");
-const setBarHeight = () => document.documentElement.style.setProperty("--leiste-hoehe", bar.offsetHeight + "px");
-setBarHeight();
-window.addEventListener("resize", setBarHeight);
-
-// Once the month heading is out of view, the bar offers month switching and "back to top"
-new IntersectionObserver(([entry]) => {
-  bar.classList.toggle("abgekoppelt", !entry.isIntersecting && entry.boundingClientRect.top < 0);
-}).observe(document.querySelector(".monatsnav"));
-bar.querySelector(".nach-oben").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
-
-document.querySelectorAll(".anzeige-optionen input").forEach(box => {
-  const key = "zeige-" + box.dataset.option;
-  box.checked = localStorage.getItem(key) === "1";
-  box.addEventListener("change", () => {
-    localStorage.setItem(key, box.checked ? "1" : "0");
-    document.documentElement.classList.toggle(key, box.checked);
-  });
-});
-</script>
-
-<section class="karte">
-  <div class="karte-kopf">
-    <h2>Buchungen</h2>
-    {% if summary.entries %}<span class="gedimmt klein">Zum Verschieben am {{ grip() }} auf einen anderen Tag ziehen (oder auf ‹ › für den Vor-/Folgemonat)</span>{% endif %}
-  </div>
-  {% if summary.entries %}
-  <dialog id="serie-loeschen-dialog" class="fenster">
-    <form method="post" id="serie-loeschen-form">
-      {{ csrf_field() }}
-      <input type="hidden" name="aktion" value="loeschen">
-      <h3>„<span id="serie-loeschen-name"></span>“ löschen</h3>
-      <p class="gedimmt klein">Welche Termine dieser wiederkehrenden Buchung sollen gelöscht werden?</p>
-      <div class="umfang-wahl">
-        {% for value, label in scopes.items() %}
-          <button type="submit" name="umfang" value="{{ value }}" class="btn">{{ label[:1] | upper }}{{ label[1:] }}</button>
-        {% endfor %}
-      </div>
-      <p class="gedimmt klein">„Alle Termine“ entfernt die Buchung auch aus vergangenen Monaten.</p>
-      <div class="fenster-aktionen">
-        <button type="button" class="btn" id="serie-loeschen-abbrechen">Abbrechen</button>
-      </div>
-    </form>
-  </dialog>
-  <form id="verschieben" method="post" action="{{ url_for('move_entry') }}" hidden>
-    {{ csrf_field() }}
-    <input name="art"><input name="id"><input name="nummer"><input name="datum">
-  </form>
-  <table class="liste">
-    {% for day, day_entries in summary.entries | groupby('datum') %}
-    {% set balance = day_entries | day_total %}
-    <tbody class="tag" id="tag-{{ day }}" data-datum="{{ day }}">
-      <tr class="tageskopf">
-        {% set day_end = summary.day_balances[day] %}
-        <th class="tagesname">{{ day | day_name }}</th>
-        <th class="tagessaldo kategorie" title="Kontostand nach diesem Tag"><span class="betrag saldo">{{ day_end | eur }}</span></th>
-        <th class="rechts tagessumme"><span class="betrag {{ 'plus' if balance >= 0 else 'minus' }}">{{ '+' if balance >= 0 else '−' }} {{ balance | abs | eur }}</span></th>
-        {# On phones the category column is hidden; the balance then sits in the last column #}
-        <th class="rechts tagessaldo nur-mobil" title="Kontostand nach diesem Tag"><span class="betrag saldo">{{ day_end | eur }}</span></th>
-      </tr>
+{% if summary.entries %}
+<div class="tage-leiste"><button type="button" class="link" id="tage-alle">Alle Tage einklappen</button></div>
+<form id="verschieben" method="post" action="{{ url_for('move_entry') }}" hidden>
+  {{ csrf_field() }}
+  <input name="art"><input name="id"><input name="nummer"><input name="datum">
+</form>
+<div class="tage" id="tage">
+  {% for day, day_entries in summary.entries | groupby('datum') %}
+  {% set balance = day_entries | day_total %}
+  <section class="tag" id="tag-{{ day }}" data-datum="{{ day }}">
+    {# Tap on the day (or its arrow) folds its bookings away; see static/collapse-days.js #}
+    <button type="button" class="tageskopf tag-toggle" aria-expanded="true" title="Tag ein- oder ausklappen">
+      {{ chevron_down() }}<span class="tagesname">{{ day | day_name }}</span><span class="tag-anzahl" title="{{ day_entries | length }} {{ 'Buchung' if day_entries | length == 1 else 'Buchungen' }}">({{ day_entries | length }})</span>
+      <span class="tag-summen">
+        <span class="tag-summe betrag {{ 'plus' if balance >= 0 else 'minus' }}">{{ '+' if balance >= 0 else '−' }}{{ balance | abs | eur }}</span>
+        <span class="tag-saldo betrag saldo" title="Kontostand nach diesem Tag">{{ summary.day_balances[day] | eur }}</span>
+      </span>
+    </button>
+    <div class="tageskarte">
     {% for entry in day_entries %}
-      <tr class="eintrag" data-art="{{ 'serie' if entry.is_recurring else 'buchung' }}" data-id="{{ entry.id }}" data-nummer="{{ entry.number if entry.is_recurring else '' }}" data-datum="{{ entry.datum }}">
-        <td><span class="beschreibung">{{ entry.beschreibung }}</span>{% if entry.is_recurring %} <span class="gedimmt klein">· {{ entry.intervall_monate | rhythm }}{% if entry.is_changed %} · einzeln geändert{% endif %}</span>{% endif %}</td>
-        <td class="gedimmt kategorie">{{ entry.kategorie }}</td>
-        <td class="rechts"><span class="betrag {{ 'plus' if entry.typ == 'einnahme' else 'minus' }}">{{ '+' if entry.typ == 'einnahme' else '−' }} {{ entry.betrag_cent | eur }}</span></td>
-        <td class="aktionen">
-          <div class="symbolleiste">
-          {% if entry.is_recurring %}
-            <a class="icon-btn" href="{{ url_for('edit_occurrence', rid=entry.id, number=entry.number) }}" title="Bearbeiten" aria-label="Bearbeiten">{{ pencil() }}</a>
-            <button type="button" class="link gefahr icon-btn serie-loeschen" title="Löschen" aria-label="Löschen"
-                    data-url="{{ url_for('edit_occurrence', rid=entry.id, number=entry.number) }}"
-                    data-name="{{ entry.beschreibung }}">{{ trash() }}</button>
-          {% else %}
-            <a class="icon-btn" href="{{ url_for('edit_transaction', tid=entry.id) }}" title="Bearbeiten" aria-label="Bearbeiten">{{ pencil() }}</a>
-            <form method="post" action="{{ url_for('delete_transaction', tid=entry.id) }}"
-                  onsubmit="return confirm('Buchung wirklich löschen?')">
-              {{ csrf_field() }}
-              <button type="submit" class="link gefahr icon-btn" title="Löschen" aria-label="Löschen">{{ trash() }}</button>
-            </form>
-          {% endif %}
-          <span class="griff icon-btn" title="Ziehen zum Verschieben">{{ grip() }}</span>
-          </div>
-        </td>
-      </tr>
+      <a class="eintrag" draggable="false"
+         href="{{ url_for('view_occurrence', rid=entry.id, number=entry.number) if entry.is_recurring else url_for('view_transaction', tid=entry.id) }}"
+         data-art="{{ 'serie' if entry.is_recurring else 'buchung' }}" data-id="{{ entry.id }}" data-nummer="{{ entry.number if entry.is_recurring else '' }}" data-datum="{{ entry.datum }}">
+        <span class="eintrag-text">
+          <span class="beschreibung">{{ entry.beschreibung }}</span>
+          {% set zusatz = [] %}
+          {% if entry.kategorie %}{% set _ = zusatz.append(entry.kategorie) %}{% endif %}
+          {% if entry.is_recurring %}{% set _ = zusatz.append(entry.intervall_monate | rhythm) %}{% endif %}
+          {% if entry.is_recurring and entry.is_changed %}{% set _ = zusatz.append('einzeln geändert') %}{% endif %}
+          {% if zusatz %}<span class="eintrag-zusatz">{{ zusatz | join(' · ') }}</span>{% endif %}
+        </span>
+        <span class="betrag {{ 'plus' if entry.typ == 'einnahme' else 'minus' }}">{{ '+' if entry.typ == 'einnahme' else '−' }}{{ entry.betrag_cent | eur }}</span>
+      </a>
     {% endfor %}
-    </tbody>
-    {% endfor %}
-  </table>
-  {% else %}
-    <p class="gedimmt">Keine Buchungen in diesem Monat.</p>
-  {% endif %}
-</section>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+<p class="hinweis-halten">Zum Verschieben eine Buchung gedrückt halten und auf einen anderen Tag ziehen (oder auf ‹ › für den Vor- oder Folgemonat).</p>
+{% else %}
+  <p class="gedimmt" style="text-align:center;margin-top:2rem">Keine Buchungen in diesem Monat.</p>
+{% endif %}
+
+<a class="knopf-neu knopf-schwebend knopf-rund" href="{{ url_for('new_form', typ='ausgabe', datum=default_date) }}" title="Neue Buchung" aria-label="Neue Buchung">{{ plus() }}</a>
 
 <script>
-// Delete a recurring booking: ask which occurrences
+// The fixed bar appears once the header with the month has been scrolled out of view
 (() => {
-  const dialog = document.getElementById("serie-loeschen-dialog");
-  if (!dialog) return;
-  document.querySelectorAll(".serie-loeschen").forEach(button => button.addEventListener("click", () => {
-    document.getElementById("serie-loeschen-form").action = button.dataset.url;
-    document.getElementById("serie-loeschen-name").textContent = button.dataset.name;
-    dialog.showModal();
-  }));
-  document.getElementById("serie-loeschen-abbrechen").addEventListener("click", () => dialog.close());
-})();
-
-// Drag & drop: grab a booking by its handle and drop it on another day or on ‹ ›
-(() => {
-  const form = document.getElementById("verschieben");
-  if (!form) return;
-  let drag = null;
-
-  const daysIn = month => { const [y, m] = month.split("-").map(Number); return new Date(y, m, 0).getDate(); };
-
-  function targetDate(element) {
-    const day = element && element.closest(".liste tbody.tag");
-    if (day) return { element: day, date: day.dataset.datum };
-    const arrow = element && element.closest("[data-zielmonat]");
-    if (!arrow) return null;
-    const month = arrow.dataset.zielmonat;
-    const dayNumber = Math.min(Number(drag.from.slice(8, 10)), daysIn(month));
-    return { element: arrow, date: `${month}-${String(dayNumber).padStart(2, "0")}` };
-  }
-
-  function start(e) {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const row = e.currentTarget.closest("tr");
-    const ghost = document.createElement("div");
-    ghost.className = "zieh-geist";
-    ghost.textContent = row.querySelector(".beschreibung").textContent + "  " + row.querySelector(".betrag").textContent;
-    document.body.append(ghost);
-    drag = { row, ghost, from: row.dataset.datum, target: null };
-    row.classList.add("wird-gezogen");
-    document.body.classList.add("ziehen");
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", drop);
-    window.addEventListener("pointercancel", stop);
-    window.addEventListener("keydown", escape);
-    move(e);
-  }
-
-  function move(e) {
-    drag.ghost.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 10}px)`;
-    let target = targetDate(document.elementFromPoint(e.clientX, e.clientY));
-    if (target && target.date === drag.from) target = null;
-    if (target?.element !== drag.target?.element) {
-      drag.target?.element.classList.remove("ziel");
-      target?.element.classList.add("ziel");
-    }
-    drag.target = target;
-    // Scroll along when dragging near the top or bottom edge
-    if (e.clientY < 50) window.scrollBy(0, -20);
-    else if (e.clientY > window.innerHeight - 50) window.scrollBy(0, 20);
-  }
-
-  function stop() {
-    window.removeEventListener("pointermove", move);
-    window.removeEventListener("pointerup", drop);
-    window.removeEventListener("pointercancel", stop);
-    window.removeEventListener("keydown", escape);
-    drag.target?.element.classList.remove("ziel");
-    drag.row.classList.remove("wird-gezogen");
-    document.body.classList.remove("ziehen");
-    drag.ghost.remove();
-    const result = drag;
-    drag = null;
-    return result;
-  }
-
-  function drop() {
-    const { row, target } = stop();
-    if (!target) return;
-    for (const field of ["art", "id", "nummer"]) form.elements[field].value = row.dataset[field];
-    form.elements.datum.value = target.date;
-    form.submit();
-  }
-
-  function escape(e) { if (e.key === "Escape") stop(); }
-
-  document.querySelectorAll(".liste .griff").forEach(handle => handle.addEventListener("pointerdown", start));
+  const bar = document.getElementById("leiste");
+  const setBarHeight = () => document.documentElement.style.setProperty("--leiste-hoehe", bar.offsetHeight + "px");
+  setBarHeight();
+  window.addEventListener("resize", setBarHeight);
+  new IntersectionObserver(([entry]) => {
+    bar.classList.toggle("sichtbar", !entry.isIntersecting && entry.boundingClientRect.top < 0);
+  }).observe(document.querySelector(".verfuegbar"));
+  bar.querySelector(".nach-oben").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
 })();
 </script>
+<script src="{{ url_for('static', filename='month-picker.js') }}" defer></script>
+<script src="{{ url_for('static', filename='collapse-days.js') }}" defer></script>
+<script src="{{ url_for('static', filename='move-entry.js') }}" defer></script>
+<script src="{{ url_for('static', filename='scroll-memory.js') }}" data-month="{{ summary.month }}" defer></script>
 {% endblock %}

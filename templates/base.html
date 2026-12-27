@@ -7,30 +7,35 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <!-- Installable as an app (PWA) -->
   <link rel="manifest" href="{{ url_for('manifest') }}">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#0f1115">
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/favicon-32.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Finanzen">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <script>
+    // Display options (day total / day balance, set in the menu) before the page is drawn: no flicker
+    try {
+      for (const option of ["tagessumme", "tagessaldo"])
+        document.documentElement.classList.toggle("zeige-" + option, localStorage.getItem("zeige-" + option) === "1");
+    } catch (e) { /* storage not available */ }
+    // Dark mode is the default; switched off in the menu = light mode on every page
+    try {
+      if (localStorage.getItem("darkmode") === "0") {
+        document.documentElement.classList.add("hell");
+        document.querySelector('meta[name=theme-color]').content = "#f6f7f9";
+      }
+    } catch (e) { /* storage not available */ }
+  </script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}">💶 Finanzen</a>
-    {% if g.user %}
-    <nav>
-      <a href="{{ url_for('index') }}" {% if request.endpoint == 'show_month' %}class="aktiv"{% endif %}>Monat</a>
-      <a href="{{ url_for('recurring') }}" {% if request.endpoint == 'recurring' %}class="aktiv"{% endif %}>Wiederkehrend</a>
-      <a href="{{ url_for('category_overview') }}" {% if request.endpoint == 'category_overview' %}class="aktiv"{% endif %}>Kategorien</a>
-      {% if not g.user.ist_demo %}
-      <a href="{{ url_for('auth.change_password') }}" {% if request.endpoint == 'auth.change_password' %}class="aktiv"{% endif %} title="Passwort ändern ({{ g.user.benutzername }})">🔑</a>
-      {% endif %}
-      <form method="post" action="{{ url_for('auth.logout') }}" class="abmelden">
-        {{ csrf_field() }}
-        <button type="submit" class="link">Abmelden</button>
-      </form>
-    </nav>
+    {% if day_timer %}
+    <div class="tagestimer" title="Tage bis zum {{ day_timer.date | date }}">
+      <span class="tagestimer-zahl">{{ day_timer.days }} {{ 'Tag' if day_timer.days == 1 else 'Tage' }}</span>
+      <span class="tagestimer-ziel">bis {{ day_timer.label }}</span>
+    </div>
     {% endif %}
   </header>
 
@@ -46,6 +51,55 @@
 
     {% block content %}{% endblock %}
   </main>
+  {% if g.user %}
+  {% set ep = request.endpoint or '' %}
+  {# Bar at the bottom (always visible) and the menu sheet behind "Menü" #}
+  <nav class="untenleiste" aria-label="Hauptnavigation">
+    <a href="{{ url_for('index') }}" {% if ep in ('show_month', 'new_form', 'edit_transaction', 'edit_occurrence', 'view_transaction', 'view_occurrence') %}class="aktiv" aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Monat</a>
+    <a href="{{ url_for('recurring') }}" {% if ep in ('recurring', 'recurring_by_period', 'edit_series', 'series_payments') %}class="aktiv" aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11V9a3 3 0 0 1 3-3h11M15 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H6M9 21l-3-3 3-3"/></svg>Daueraufträge</a>
+    <a href="{{ url_for('investment') }}" {% if ep in ('investment', 'investment_year') %}class="aktiv" aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 4 7-8M15 8h5v5"/></svg>Investment</a>
+    <button type="button" id="menue-knopf" aria-haspopup="dialog" {% if ep in ('category_overview', 'category_overview_year', 'auth.change_password') %}class="aktiv"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menü</button>
+  </nav>
+
+  <dialog id="menue-dialog" class="menue-blatt" aria-label="Menü">
+    <div class="menue-kopf">
+      <h2>Menü</h2>
+      <button type="button" class="menue-zu" id="menue-zu" aria-label="Menü schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <p class="menue-benutzer">Angemeldet als {{ g.user.benutzername }}</p>
+    <div class="menue-gruppe">
+      <a href="{{ url_for('index') }}" {% if ep == 'show_month' %}class="aktiv"{% endif %}>Monat</a>
+      <a href="{{ url_for('category_overview') }}" {% if ep in ('category_overview', 'category_overview_year') %}class="aktiv"{% endif %}>Auswertung</a>
+      <a href="{{ url_for('recurring') }}" {% if ep in ('recurring', 'recurring_by_period') %}class="aktiv"{% endif %}>Daueraufträge</a>
+      <a href="{{ url_for('investment') }}" {% if ep in ('investment', 'investment_year') %}class="aktiv"{% endif %}>Investment</a>
+      {% if not g.user.ist_demo %}
+      <a href="{{ url_for('auth.change_password') }}" {% if ep == 'auth.change_password' %}class="aktiv"{% endif %}>Passwort ändern</a>
+      {% endif %}
+    </div>
+    <div class="menue-titel">Anzeigen</div>
+    <div class="menue-gruppe">
+      <label class="menue-zeile"><span>Darkmode</span><span class="schalter"><input type="checkbox" role="switch" id="darkmode-schalter" checked><span class="schalter-bahn"></span></span></label>
+      <label class="menue-zeile"><span>Tagessumme</span><span class="schalter"><input type="checkbox" role="switch" data-option="tagessumme"><span class="schalter-bahn"></span></span></label>
+      <label class="menue-zeile"><span>Tagessaldo</span><span class="schalter"><input type="checkbox" role="switch" data-option="tagessaldo"><span class="schalter-bahn"></span></span></label>
+    </div>
+    <div class="menue-titel">Sicherheit</div>
+    <div class="menue-gruppe">
+      <label class="menue-zeile"><span>Abfrage bei Buchungen in der Vergangenheit</span><span class="schalter"><input type="checkbox" role="switch" id="sicherheit-schalter" checked><span class="schalter-bahn"></span></span></label>
+    </div>
+    <form method="post" action="{{ url_for('auth.logout') }}" class="menue-abmelden">
+      {{ csrf_field() }}
+      <button type="submit">Abmelden</button>
+    </form>
+  </dialog>
+  {% endif %}
+
+  <script src="{{ url_for('static', filename='categories.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='menu.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='category-pages.js') }}" defer></script>
   <script>
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("{{ url_for('service_worker') }}");
   </script>

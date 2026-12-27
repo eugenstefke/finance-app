@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% from "_icons.html" import pencil, trash, arrow_left, plus %}
+{% from "_category_field.html" import category_field with context %}
+{% block title %}{{ entry.beschreibung }} · Finanzen{% endblock %}
+
+{# One booking (or one occurrence of a recurring booking). Editing and deleting start here. #}
+{% block content %}
+<p class="zurueck-leiste"><a class="btn klein zurueck" href="{{ back_url }}">{{ arrow_left() }} Zurück</a></p>
+
+<p class="detail-art">{{ 'Einnahme' if entry.typ == 'einnahme' else 'Ausgabe' }}{% if series %} · Dauerauftrag{% endif %}</p>
+<h1 class="detail-name">{{ entry.beschreibung }}</h1>
+<p class="detail-betrag {{ 'plus' if entry.typ == 'einnahme' else 'minus' }}">{{ '+' if entry.typ == 'einnahme' else '−' }}{{ entry.betrag_cent | eur }}</p>
+
+<div class="detail-karte">
+  <div class="detail-zeile"><span class="label">Datum</span><span class="wert">{{ entry.datum | day_name }} {{ entry.datum[:4] }}</span></div>
+  {% if entry.kategorie %}<div class="detail-zeile"><span class="label">Kategorie</span><span class="wert">{{ entry.kategorie }}</span></div>{% endif %}
+  {% if series %}
+  <div class="detail-zeile"><span class="label">Rhythmus</span><span class="wert">{{ series.intervall_monate | rhythm }}</span></div>
+  <div class="detail-zeile"><span class="label">Termin</span><span class="wert">{{ number + 1 }}{% if count %} von {{ count }}{% else %} (ohne Enddatum){% endif %}</span></div>
+  {% endif %}
+  {% if entry.notiz %}
+  <div class="detail-notiz"><span class="label">Notiz</span><p>{{ entry.notiz }}</p></div>
+  {% endif %}
+</div>
+
+{# Sub-bookings: parts of this booking (up to sub_limit); they count in their own category in the evaluations #}
+<section class="unter-karte" id="unterbuchungen">
+  <h2 class="unter-titel">Setzt sich zusammen aus</h2>
+  {% if subs %}
+  <div class="detail-karte" style="margin-top:0.4rem">
+    {% for s in subs %}
+    <div class="detail-zeile unter-zeile">
+      <span class="unter-text"><span class="wert">{{ s.beschreibung }}</span>{% if s.kategorie %}<span class="label"> · {{ s.kategorie }}</span>{% endif %}{% if s.notiz %}<span class="unter-notiz">{{ s.notiz }}</span>{% endif %}</span>
+      <span class="unter-rechts">
+        <span class="wert">{{ s.betrag_cent | eur }}</span>
+        <a class="unter-knopf" href="{{ url_for(request.endpoint, **dict(request.view_args, zurueck=back, unter=s.id)) }}#unterbuchungen" title="Bearbeiten" aria-label="Unterbuchung bearbeiten">{{ pencil() }}</a>
+        <form method="post" action="{{ url_for('delete_sub', sid=s.id) }}" onsubmit="return confirm('Unterbuchung wirklich löschen?')">
+          {{ csrf_field() }}<input type="hidden" name="weiter" value="{{ request.path }}">
+          <button type="submit" class="unter-knopf" title="Löschen" aria-label="Unterbuchung löschen">{{ trash() }}</button>
+        </form>
+      </span>
+    </div>
+    {% endfor %}
+    <div class="detail-zeile"><span class="label">Rest{% if entry.kategorie %} ({{ entry.kategorie }}){% endif %}</span><span class="wert">{{ (parent_amount - sub_total) | eur }}</span></div>
+  </div>
+  {% if sub_total > entry.betrag_cent %}<p class="gedimmt klein" style="margin:0.4rem 0.3rem 0">Die Unterbuchungen sind höher als der Betrag dieses Termins, deshalb zählt er in den Auswertungen ungeteilt.</p>{% endif %}
+  {% endif %}
+
+  {% if sub_edit or subs | length < sub_limit %}
+  <details class="unter-neu" {{ 'open' if sub_edit }}>
+    <summary>{{ plus() }} {{ 'Unterbuchung bearbeiten' if sub_edit else 'Unterbuchung hinzufügen' }}{% if not sub_edit %} <span class="gedimmt klein">({{ subs | length }} von {{ sub_limit }})</span>{% endif %}</summary>
+    <form method="post" action="{{ url_for('save_sub', art=sub_art, pid=sub_pid) }}" class="unter-form">
+      {{ csrf_field() }}
+      <input type="hidden" name="weiter" value="{{ request.path }}">
+      {% if sub_edit %}<input type="hidden" name="unter" value="{{ sub_edit.id }}">{% endif %}
+      <label class="feld">Beschreibung
+        <input type="text" name="beschreibung" value="{{ sub_edit.beschreibung if sub_edit }}" placeholder="z. B. Privathaftpflicht" required>
+      </label>
+      <label class="feld">Kategorie (optional)
+        {{ category_field(sub_edit.kategorie if sub_edit else '', "") }}
+      </label>
+      <label class="feld">Notiz (optional)
+        <input type="text" name="notiz" value="{{ sub_edit.notiz if sub_edit }}">
+      </label>
+      <label class="feld">Betrag
+        <input type="text" name="betrag" value="{{ sub_edit.betrag_cent | input_amount if sub_edit }}" inputmode="decimal" required>
+      </label>
+      <div class="knopf-spalte">
+        <button type="submit" class="btn primaer knopf-gross">Speichern</button>
+        {% if sub_edit %}<a class="btn knopf-gross" href="{{ request.path }}{{ '?zurueck=' ~ (back | urlencode) if back }}#unterbuchungen">Abbrechen</a>{% endif %}
+      </div>
+    </form>
+  </details>
+  {% else %}
+  <p class="gedimmt klein" style="margin:0.4rem 0.3rem 0">Mehr als {{ sub_limit }} Unterbuchungen sind nicht möglich.</p>
+  {% endif %}
+</section>
+{% if series %}
+<p class="gedimmt klein" style="margin:0.8rem 0.3rem 0">
+  Teil der Serie „{{ series.beschreibung }}“ ·
+  <a href="{{ url_for('series_payments', rid=series.id) }}">alle Zahlungen</a> ·
+  <a href="{{ url_for('edit_series', rid=series.id) }}">ganze Serie bearbeiten</a>
+</p>
+{% endif %}
+
+<div class="detail-knoepfe">
+  <a class="knopf-gross primaer" href="{{ edit_url }}">{{ pencil() }} Bearbeiten</a>
+  {% if series %}
+    <button type="button" class="knopf-gross gefahr" id="serie-loeschen">{{ trash() }} Löschen</button>
+  {% else %}
+    <form method="post" action="{{ url_for('delete_transaction', tid=entry.id) }}" {% if not ist_vergangen %}onsubmit="return confirm('Buchung wirklich löschen?')"{% else %}data-bestaetigen="Buchung wirklich löschen?"{% endif %}>
+      {{ csrf_field() }}
+      <button type="submit" class="knopf-gross gefahr">{{ trash() }} Löschen</button>
+    </form>
+  {% endif %}
+</div>
+
+{% if series %}
+<dialog id="serie-loeschen-dialog" class="fenster">
+  <form method="post" action="{{ delete_url }}">
+    {{ csrf_field() }}
+    <input type="hidden" name="aktion" value="loeschen">
+    {% if back %}<input type="hidden" name="zurueck" value="{{ back }}">{% endif %}
+    <h3>„{{ entry.beschreibung }}“ löschen</h3>
+    <p class="gedimmt klein">Welche Termine dieses Dauerauftrags sollen gelöscht werden?</p>
+    <div class="umfang-wahl">
+      {% for value, label in scopes.items() %}
+        <button type="submit" name="umfang" value="{{ value }}" class="btn">{{ label[:1] | upper }}{{ label[1:] }}</button>
+      {% endfor %}
+    </div>
+    <p class="gedimmt klein">„Alle Termine“ entfernt die Buchung auch aus vergangenen Monaten.</p>
+    <div class="fenster-aktionen">
+      <button type="button" class="btn" id="serie-loeschen-abbrechen">Abbrechen</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const dialog = document.getElementById("serie-loeschen-dialog");
+  document.getElementById("serie-loeschen").addEventListener("click", () => dialog.showModal());
+  document.getElementById("serie-loeschen-abbrechen").addEventListener("click", () => dialog.close());
+})();
+</script>
+{% endif %}
+{% endblock %}

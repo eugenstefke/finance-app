@@ -1,17 +1,20 @@
 {% extends "base.html" %}
-{% from "_icons.html" import pencil %}
+{% from "_icons.html" import pencil, arrow_left %}
+{% from "_category_field.html" import category_field with context %}
 {% block title %}{{ 'Termin' if series else 'Buchung' }} bearbeiten · Finanzen{% endblock %}
 
 {% block content %}
-<section class="karte">
-  <h2>{{ 'Termin' if series else 'Buchung' }} bearbeiten</h2>
+<p class="zurueck-leiste"><a class="btn klein zurueck" href="{{ back or url_for('show_month', month=entry.datum[:7]) }}">{{ arrow_left() }} Zurück</a></p>
+<h1 class="seitentitel">{{ 'Termin' if series else 'Buchung' }} bearbeiten</h1>
+<section>
   {% if series %}
     <p class="wk-info">
       Teil der Serie „{{ series.beschreibung }}“ · {{ series.intervall_monate | rhythm }} ·
-      Termin {{ number + 1 }}{% if count %} von {{ count }}{% endif %}
+      Termin {{ number + 1 }}{% if count %} von {{ count }}{% endif %} ·
+      <a href="{{ url_for('edit_series', rid=series.id) }}">ganze Serie bearbeiten</a>
     </p>
   {% endif %}
-  <form method="post" class="formular" id="bearbeiten">
+  <form method="post" class="formular senkrecht formular-seite" id="bearbeiten">
     {{ csrf_field() }}
     <div class="typwahl">
       <div class="segment" role="radiogroup" aria-label="Art der Buchung">
@@ -19,16 +22,31 @@
         <label><input type="radio" name="typ" value="einnahme" {{ 'checked' if entry.typ == 'einnahme' }}><span>Einnahme</span></label>
       </div>
     </div>
-    <input type="date" name="datum" value="{{ entry.datum }}" required>
-    <input type="text" name="beschreibung" value="{{ entry.beschreibung }}" required>
-    <input type="text" name="kategorie" value="{{ entry.kategorie }}" placeholder="Kategorie (optional)">
-    <input type="text" name="betrag" value="{{ entry.betrag_cent | input_amount }}" inputmode="decimal" required>
+    <label class="feld betrag-gross">Betrag
+      <input type="text" name="betrag" value="{{ entry.betrag_cent | input_amount }}" inputmode="decimal" required>
+    </label>
+    <div class="karte feldgruppe">
+      <label class="feld">Datum
+        <input type="date" name="datum" value="{{ entry.datum }}" required>
+      </label>
+      <label class="feld">Beschreibung
+        <input type="text" name="beschreibung" value="{{ entry.beschreibung }}" required>
+      </label>
+      <label class="feld">Kategorie (optional)
+        {{ category_field(entry.kategorie, "") }}
+      </label>
+      <label class="feld">Notiz (optional)
+        <input type="text" name="notiz" value="{{ entry.notiz or '' }}" placeholder="Notiz (optional)">
+      </label>
+    </div>
 
     {% if series %}
       <input type="hidden" name="aktion" id="aktion" value="speichern">
-      <button type="button" class="btn primaer" id="speichern">Speichern</button>
-      <a class="btn" href="{{ url_for('show_month', month=entry.datum[:7]) }}">Abbrechen</a>
-      <button type="button" class="btn gefahr" id="loeschen">Löschen</button>
+      <div class="knopf-spalte">
+        <button type="button" class="btn primaer knopf-gross" id="speichern">Speichern</button>
+        <a class="btn knopf-gross" href="{{ back or url_for('show_month', month=entry.datum[:7]) }}">Abbrechen</a>
+        <button type="button" class="btn gefahr knopf-gross" id="loeschen">Löschen</button>
+      </div>
 
       <dialog id="umfang-dialog" class="fenster">
         <h3 id="umfang-titel">Welche Termine sollen geändert werden?</h3>
@@ -46,8 +64,10 @@
         </div>
       </dialog>
     {% else %}
-      <button type="submit" class="btn primaer">Speichern</button>
-      <a class="btn" href="{{ url_for('show_month', month=entry.datum[:7]) }}">Abbrechen</a>
+      <div class="knopf-spalte">
+        <button type="submit" class="btn primaer knopf-gross">Speichern</button>
+        <a class="btn knopf-gross" href="{{ back or url_for('show_month', month=entry.datum[:7]) }}">Abbrechen</a>
+      </div>
     {% endif %}
   </form>
 </section>

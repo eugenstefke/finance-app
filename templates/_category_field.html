@@ -1,0 +1,11 @@
+{# Category input with a suggestion list; every suggestion has an x to remove the category (static/categories.js) #}
+{% macro category_field(value="", placeholder="") %}
+<div class="kat-wrap" data-url="{{ url_for('delete_category') }}" data-csrf="{{ csrf_token() }}">
+  <input type="text" name="kategorie" value="{{ value }}" placeholder="{{ placeholder }}" autocomplete="off">
+  <ul class="kat-liste" hidden>
+    {% for name in category_names() %}
+      <li data-name="{{ name }}"><span class="kat-name">{{ name }}</span><button type="button" class="kat-x" title="Kategorie entfernen" aria-label="Kategorie {{ name }} entfernen">×</button></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endmacro %}

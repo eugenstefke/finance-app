@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_icons.html" import chevron_right %}
+{% from "_recurring_table.html" import recurring_table %}
+{% block title %}Daueraufträge · Finanzen{% endblock %}
+
+{% block content %}
+<h1 class="seitentitel">Daueraufträge</h1>
+<p class="gedimmt klein seiten-untertitel">Pro Monat umgerechnet</p>
+
+<section class="chips">
+  <div class="chip"><span class="label">Einnahmen</span><span class="wert plus">+{{ totals.income_month | eur }}</span></div>
+  <div class="chip"><span class="label">Ausgaben</span><span class="wert minus">−{{ totals.expenses_month | eur }}</span></div>
+  <div class="chip"><span class="label">Saldo</span><span class="wert {{ 'plus' if totals.balance_month >= 0 else 'minus' }}">{{ totals.balance_month | eur }}</span></div>
+</section>
+
+<nav class="tabs" aria-label="Zeitraum">
+  <a href="{{ url_for('recurring_by_period', period='unbegrenzt') }}" class="{{ 'aktiv' if period == 'unbegrenzt' }}">Unbegrenzt ({{ count_unlimited }})</a>
+  <a href="{{ url_for('recurring_by_period', period='begrenzt') }}" class="{{ 'aktiv' if period == 'begrenzt' }}">Begrenzt ({{ count_limited }})</a>
+</nav>
+
+{% if limited %}
+<p class="gedimmt klein seiten-untertitel">Gesamte Laufzeit · Betrag × Anzahl der Buchungen bis zum Enddatum</p>
+<section class="chips">
+  <div class="chip"><span class="label">Einnahmen</span><span class="wert plus">+{{ totals.income_total | eur }}</span></div>
+  <div class="chip"><span class="label">Ausgaben</span><span class="wert minus">−{{ totals.expenses_total | eur }}</span></div>
+  <div class="chip"><span class="label">Saldo</span><span class="wert {{ 'plus' if totals.balance_total >= 0 else 'minus' }}">{{ totals.balance_total | eur }}</span></div>
+</section>
+{% endif %}
+
+{% if installments %}
+<h2 class="abschnitt">Ratenzahlungen ({{ installments | length }})
+  <span class="gedimmt klein">{{ installment_totals.balance_month | eur }} pro Monat · {{ installment_totals.balance_total | eur }} gesamt</span></h2>
+{{ recurring_table(installments, today, period) }}
+{% endif %}
+
+{% if installments %}<h2 class="abschnitt">Weitere {{ series_list | length }} {{ 'Buchung' if series_list | length == 1 else 'Buchungen' }}</h2>{% endif %}
+{% if series_list %}
+  {{ recurring_table(series_list, today, period) }}
+{% else %}
+  <p class="gedimmt" style="text-align:center">Keine {{ 'weiteren ' if installments }}{{ period }}en Daueraufträge.</p>
+{% endif %}
+{% if finished %}
+<p class="gedimmt klein" style="text-align:center">{{ finished }} abgeschlossene {{ 'Buchung' if finished == 1 else 'Buchungen' }} ausgeblendet.</p>
+{% endif %}
+{% endblock %}

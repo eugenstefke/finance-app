@@ -60,6 +60,7 @@ def test_month_label():
 def test_day_label_and_total():
     assert fin.day_label("2026-10-15") == "Donnerstag, 15. Oktober"
     assert fin.day_label("2026-11-01") == "Sonntag, 1. November"
+    assert fin.day_label("2026-11-04", short=True) == "Mi, 4. November"
     assert fin.day_total([t("2026-10-15", 5000, fin.INCOME), t("2026-10-15", 1250)]) == 3750
 
 
@@ -189,7 +190,7 @@ def test_entries_sorted_and_marked():
 
 def o(number, iso_date=None, amount=1000, deleted=False, rid=1):
     return {"recurring_id": rid, "nummer": number, "geloescht": int(deleted), "datum": iso_date,
-            "beschreibung": "geändert", "kategorie": "", "betrag_cent": amount, "typ": fin.EXPENSE}
+            "beschreibung": "geändert", "kategorie": "", "notiz": "", "betrag_cent": amount, "typ": fin.EXPENSE}
 
 
 def test_upcoming_with_end_date_lists_all_remaining():
@@ -224,3 +225,28 @@ def test_upcoming_respects_changed_moved_and_deleted():
         (0, "2026-11-25"), (2, "2026-12-20"), (4, "2027-02-01"), (5, "2027-03-01"), (6, "2027-04-01")]
     assert [e["is_changed"] for e in upcoming] == [True, True, False, False, False]
     assert upcoming[1]["betrag_cent"] == 7000
+
+
+def test_days_until_the_30th():
+    assert fin.days_until_day("2026-11-16") == (14, "2026-11-30")
+    assert fin.days_until_day("2026-11-30") == (0, "2026-11-30")      # the day itself
+    assert fin.days_until_day("2026-12-01") == (29, "2026-12-30")     # passed: next month
+    assert fin.days_until_day("2026-01-31") == (28, "2026-02-28")     # February has no 30th
+    assert fin.days_until_day("2026-02-28") == (0, "2026-02-28")
+    assert fin.days_until_day("2026-03-01") == (29, "2026-03-30")
+    assert fin.days_until_day("2028-02-10") == (19, "2028-02-29")     # leap year
+    assert fin.days_until_day("2026-12-31") == (30, "2027-01-30")     # across the new year
+
+
+def test_category_totals_highest_amount_first():
+    entries = [
+        {"typ": "ausgabe", "kategorie": "Abo", "betrag_cent": 1299},
+        {"typ": "ausgabe", "kategorie": "Wohnen", "betrag_cent": 92000},
+        {"typ": "ausgabe", "kategorie": "Auto", "betrag_cent": 1299},
+        {"typ": "ausgabe", "kategorie": "Haushalt", "betrag_cent": 8500},
+        {"typ": "einnahme", "kategorie": "Arbeit", "betrag_cent": 315000},
+    ]
+    names = [c["kategorie"] for c in fin.category_totals(entries, "ausgabe")]
+    # Highest first; the same amount (Abo, Auto) alphabetically
+    assert names == ["Wohnen", "Haushalt", "Abo", "Auto"]
+

@@ -113,6 +113,7 @@ def init_app(app) -> None:
     app.register_blueprint(bp)
     app.before_request(_before_request)
     app.jinja_env.globals["csrf_field"] = csrf_field
+    app.jinja_env.globals["csrf_token"] = csrf_token
 
 
 # --- Pages --------------------------------------------------------------------------

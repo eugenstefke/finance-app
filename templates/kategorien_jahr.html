@@ -1,70 +1,47 @@
 {% extends "base.html" %}
-{% block title %}Kategorien {{ year }} · Finanzen{% endblock %}
-
-{% macro kategorie_liste(cats, entries_by_cat, total, balken_klasse) %}
-<div class="kategorie-liste">
-  {% for cat in cats %}
-  {% set pct = (cat.betrag_cent / total * 100) | round(1) %}
-  <details class="kategorie-details">
-    <summary class="kategorie-zeile">
-      <span class="kategorie-name">{{ cat.kategorie }}</span>
-      <div class="kategorie-balken-wrap" title="{{ pct }}%">
-        <div class="kategorie-balken {{ balken_klasse }}" style="width: {{ pct }}%"></div>
-      </div>
-      <span class="kategorie-wert">{{ cat.betrag_cent | eur }}</span>
-      <span class="gedimmt klein kategorie-pct">{{ pct }}%</span>
-    </summary>
-    <div class="kategorie-eintraege">
-      {% for e in entries_by_cat[cat.kategorie] %}
-      <div class="kategorie-eintrag">
-        <span class="gedimmt klein">{{ e.datum | date }}</span>
-        <span class="kategorie-eintrag-beschreibung">{{ e.beschreibung }}{% if e.is_recurring %} <span class="gedimmt klein">· {{ e.intervall_monate | rhythm }}</span>{% endif %}</span>
-        <span class="betrag {{ 'plus' if balken_klasse == 'einnahme' else 'minus' }}">{{ '+' if balken_klasse == 'einnahme' else '−' }} {{ e.betrag_cent | eur }}</span>
-      </div>
-      {% endfor %}
-    </div>
-  </details>
-  {% endfor %}
-</div>
-{% endmacro %}
+{% from "_icons.html" import chevron_left, chevron_right %}
+{% from "_kategorie_liste.html" import kategorie_liste %}
+{% block title %}Auswertung {{ year }} · Finanzen{% endblock %}
 
 {% block content %}
-<div class="monatsnav">
-  <a class="btn" href="{{ url_for('category_overview_year', year=prev_year) }}" title="Vorjahr">‹</a>
-  <h1>Kategorien {{ year }}</h1>
-  <a class="btn" href="{{ url_for('category_overview_year', year=next_year) }}" title="Nächstes Jahr">›</a>
-  {% if not is_current_year %}
-    <a class="btn klein" href="{{ url_for('category_overview_year') }}">Dieses Jahr</a>
-  {% endif %}
-  <a class="btn klein" href="{{ url_for('category_overview') }}">Monatsansicht</a>
-</div>
+<h1 class="seitentitel">Auswertung</h1>
 
-<section class="kacheln">
-  <div class="kachel haupt negativ">
-    <span class="label">Ausgaben gesamt {{ year }}</span>
-    <span class="wert minus">{{ total_expenses | eur }}</span>
-  </div>
-  <div class="kachel haupt positiv">
-    <span class="label">Einnahmen gesamt {{ year }}</span>
-    <span class="wert plus">{{ total_income | eur }}</span>
-  </div>
+<nav class="tabs" aria-label="Zeitraum">
+  <a href="{{ url_for('category_overview') }}">Monat</a>
+  <a class="aktiv" href="{{ url_for('category_overview_year', year=year) }}">Jahr</a>
+</nav>
+
+<div class="monatsnav">
+  <a class="pfeil" href="{{ url_for('category_overview_year', year=prev_year) }}" title="Vorjahr" aria-label="Vorjahr">{{ chevron_left() }}</a>
+  <h2 class="monats-h"><span class="monatsname">{{ year }}</span></h2>
+  <a class="pfeil" href="{{ url_for('category_overview_year', year=next_year) }}" title="Nächstes Jahr" aria-label="Nächstes Jahr">{{ chevron_right() }}</a>
+</div>
+{% if not is_current_year %}
+  <p style="text-align:center;margin:0.2rem 0 0"><a class="btn klein" href="{{ url_for('category_overview_year') }}">Dieses Jahr</a></p>
+{% endif %}
+
+<section class="chips chips-zwei">
+  <div class="chip"><span class="label">Einnahmen</span><span class="wert {{ 'plus' if total_income }}">{{ ('+' if total_income else '') ~ (total_income | eur) }}</span></div>
+  <div class="chip"><span class="label">Ausgaben</span><span class="wert {{ 'minus' if total_expenses }}">{{ ('−' if total_expenses else '') ~ (total_expenses | eur) }}</span></div>
 </section>
 
+{% if cat_expenses or cat_income %}{% include "_art_tabs.html" %}{% endif %}
+
 {% if cat_expenses %}
-<section class="karte">
-  <h2>Ausgaben nach Kategorie</h2>
+<section class="auswertung-block" data-art="ausgabe">
+  <h2 class="sektion-label">Ausgaben nach Kategorie</h2>
   {{ kategorie_liste(cat_expenses, expenses_by_cat, total_expenses, 'ausgabe') }}
 </section>
 {% endif %}
 
 {% if cat_income %}
-<section class="karte">
-  <h2>Einnahmen nach Kategorie</h2>
+<section class="auswertung-block" data-art="einnahme">
+  <h2 class="sektion-label">Einnahmen nach Kategorie</h2>
   {{ kategorie_liste(cat_income, income_by_cat, total_income, 'einnahme') }}
 </section>
 {% endif %}
 
 {% if not cat_expenses and not cat_income %}
-  <p class="gedimmt">Keine Buchungen in {{ year }}.</p>
+  <p class="gedimmt" style="text-align:center;margin-top:2rem">Keine Buchungen in {{ year }}.</p>
 {% endif %}
 {% endblock %}

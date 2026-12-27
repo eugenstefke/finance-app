@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     datum         TEXT    NOT NULL,              -- YYYY-MM-DD
     beschreibung  TEXT    NOT NULL,
     kategorie     TEXT    NOT NULL DEFAULT '',
+    notiz         TEXT    NOT NULL DEFAULT '',
     betrag_cent   INTEGER NOT NULL CHECK (betrag_cent > 0),
     typ           TEXT    NOT NULL CHECK (typ IN ('einnahme', 'ausgabe'))
 );
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS recurring (
     user_id          INTEGER NOT NULL DEFAULT 1, -- owner (users.id)
     beschreibung     TEXT    NOT NULL,
     kategorie        TEXT    NOT NULL DEFAULT '',
+    notiz            TEXT    NOT NULL DEFAULT '',
     betrag_cent      INTEGER NOT NULL CHECK (betrag_cent > 0),
     typ              TEXT    NOT NULL CHECK (typ IN ('einnahme', 'ausgabe')),
     intervall_monate INTEGER NOT NULL DEFAULT 1, -- 1, 3, 6 or 12
@@ -43,9 +45,23 @@ CREATE TABLE IF NOT EXISTS recurring_overrides (
     datum         TEXT,
     beschreibung  TEXT,
     kategorie     TEXT,
+    notiz         TEXT,
     betrag_cent   INTEGER,
     typ           TEXT,
     UNIQUE (recurring_id, nummer)
+);
+
+-- Sub-bookings: parts of a booking or of a series (e.g. the single insurances inside one
+-- monthly insurance payment). parent_art 'buchung' = transactions.id, 'serie' = recurring.id
+CREATE TABLE IF NOT EXISTS unterbuchungen (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL,
+    parent_art    TEXT    NOT NULL CHECK (parent_art IN ('buchung', 'serie')),
+    parent_id     INTEGER NOT NULL,
+    beschreibung  TEXT    NOT NULL,
+    kategorie     TEXT    NOT NULL DEFAULT '',
+    notiz         TEXT    NOT NULL DEFAULT '',
+    betrag_cent   INTEGER NOT NULL CHECK (betrag_cent > 0)
 );
 
 -- User accounts; password only as a hash. Demo accounts may not change their password.
@@ -96,6 +112,14 @@ def init_db(path=None) -> None:
         _add_column(conn, "transactions", "user_id", "INTEGER NOT NULL DEFAULT 1")
         _add_column(conn, "recurring", "user_id", "INTEGER NOT NULL DEFAULT 1")
         _add_column(conn, "login_fehlversuche", "benutzername", "TEXT NOT NULL DEFAULT ''")
+        _add_notiz_columns(conn)
+
+
+def _add_notiz_columns(conn) -> None:
+    _add_column(conn, "transactions", "notiz", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "recurring", "notiz", "TEXT NOT NULL DEFAULT ''")
+    _add_column(conn, "recurring_overrides", "notiz", "TEXT")
+    _add_column(conn, "unterbuchungen", "notiz", "TEXT NOT NULL DEFAULT ''")
 
 
 def _columns(conn, table) -> set:
@@ -171,26 +195,28 @@ def get_transaction(conn, uid, tid):
                         (tid, uid)).fetchone()
 
 
-def add_transaction(conn, uid, iso_date, description, category, amount_cents, kind):
+def add_transaction(conn, uid, iso_date, description, category, note, amount_cents, kind):
     conn.execute(
-        "INSERT INTO transactions (user_id, datum, beschreibung, kategorie, betrag_cent, typ)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
-        (uid, iso_date, description, category, amount_cents, kind),
+        "INSERT INTO transactions (user_id, datum, beschreibung, kategorie, notiz, betrag_cent, typ)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (uid, iso_date, description, category, note, amount_cents, kind),
     )
     conn.commit()
 
 
-def update_transaction(conn, uid, tid, iso_date, description, category, amount_cents, kind):
+def update_transaction(conn, uid, tid, iso_date, description, category, note, amount_cents, kind):
     conn.execute(
-        "UPDATE transactions SET datum = ?, beschreibung = ?, kategorie = ?,"
+        "UPDATE transactions SET datum = ?, beschreibung = ?, kategorie = ?, notiz = ?,"
         " betrag_cent = ?, typ = ? WHERE id = ? AND user_id = ?",
-        (iso_date, description, category, amount_cents, kind, tid, uid),
+        (iso_date, description, category, note, amount_cents, kind, tid, uid),
     )
     conn.commit()
 
 
 def delete_transaction(conn, uid, tid):
     conn.execute("DELETE FROM transactions WHERE id = ? AND user_id = ?", (tid, uid))
+    conn.execute("DELETE FROM unterbuchungen WHERE parent_art = 'buchung' AND parent_id = ? AND user_id = ?",
+                 (tid, uid))
     conn.commit()
 
 
@@ -204,19 +230,62 @@ def all_recurring(conn, uid):
     ).fetchall()
 
 
-def _insert_recurring(conn, uid, description, category, amount_cents, kind,
+def category_names(conn, uid) -> list:
+    """Categories this user has already used (bookings, series and changed occurrences).
+
+    Spelling variants that differ only in upper/lower case count as one category; the
+    spelling used most often wins. Sorted alphabetically, without empty entries.
+    """
+    rows = conn.execute(
+        "SELECT TRIM(kategorie) AS name, COUNT(*) AS n FROM ("
+        " SELECT kategorie FROM transactions WHERE user_id = ?"
+        " UNION ALL SELECT kategorie FROM recurring WHERE user_id = ?"
+        " UNION ALL SELECT o.kategorie FROM recurring_overrides o"
+        "   JOIN recurring r ON r.id = o.recurring_id WHERE r.user_id = ?"
+        " UNION ALL SELECT kategorie FROM unterbuchungen WHERE user_id = ?"
+        ") WHERE TRIM(COALESCE(kategorie, '')) != '' GROUP BY TRIM(kategorie)",
+        (uid, uid, uid, uid),
+    ).fetchall()
+    best = {}
+    for row in sorted(rows, key=lambda r: (-r["n"], r["name"])):
+        best.setdefault(row["name"].casefold(), row["name"])
+    return sorted(best.values(), key=str.casefold)
+
+
+def remove_category(conn, uid, name) -> None:
+    """Removes a category from all bookings, series and changed occurrences of this user.
+
+    Only the category is cleared, nothing else changes. All spellings that differ only in
+    upper/lower case or surrounding spaces are removed together.
+    """
+    key = name.strip().casefold()
+    own_series = "recurring_id IN (SELECT id FROM recurring WHERE user_id = ?)"
+    for table, owner, params in (("transactions", "user_id = ?", (uid,)),
+                                 ("recurring", "user_id = ?", (uid,)),
+                                 ("unterbuchungen", "user_id = ?", (uid,)),
+                                 ("recurring_overrides", own_series, (uid,))):
+        used = conn.execute(f"SELECT DISTINCT kategorie FROM {table} WHERE {owner}", params).fetchall()
+        spellings = [r["kategorie"] for r in used if (r["kategorie"] or "").strip().casefold() == key]
+        if spellings:
+            marks = ", ".join("?" * len(spellings))
+            conn.execute(f"UPDATE {table} SET kategorie = '' WHERE {owner} AND kategorie IN ({marks})",
+                         (*params, *spellings))
+    conn.commit()
+
+
+def _insert_recurring(conn, uid, description, category, note, amount_cents, kind,
                       interval_months, day, start_date, end_date) -> int:
     cur = conn.execute(
-        "INSERT INTO recurring (user_id, beschreibung, kategorie, betrag_cent, typ,"
-        " intervall_monate, tag, start_datum, end_datum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (uid, description, category, amount_cents, kind, interval_months, day, start_date, end_date),
+        "INSERT INTO recurring (user_id, beschreibung, kategorie, notiz, betrag_cent, typ,"
+        " intervall_monate, tag, start_datum, end_datum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (uid, description, category, note, amount_cents, kind, interval_months, day, start_date, end_date),
     )
     return cur.lastrowid
 
 
-def add_recurring(conn, uid, description, category, amount_cents, kind,
+def add_recurring(conn, uid, description, category, note, amount_cents, kind,
                   interval_months, start_date, end_date):
-    _insert_recurring(conn, uid, description, category, amount_cents, kind, interval_months,
+    _insert_recurring(conn, uid, description, category, note, amount_cents, kind, interval_months,
                       int(start_date[8:10]), start_date, end_date)
     conn.commit()
 
@@ -234,8 +303,42 @@ def set_recurring_end(conn, rid, end_date):
     conn.commit()
 
 
+def update_series(conn, rid, description, category, note, amount_cents, kind,
+                  interval_months, start_date, end_date) -> int:
+    """Changes a whole series (all fields, the end date can be removed again with None).
+
+    Individually changed or deleted occurrences are known by their number within the series:
+    - rhythm or start date changed: the numbers no longer fit the dates, so all of them are reset
+    - description, category, note, amount or type changed: like "all occurrences" when editing a
+      single one, the individually changed ones take the new values, deleted ones stay deleted
+    - only the end date changed: nothing is reset
+    Returns how many individually changed or deleted occurrences were reset.
+    """
+    old = _recurring(conn, rid)
+    reset = 0
+    if (old["intervall_monate"], old["start_datum"]) != (interval_months, start_date):
+        rows = conn.execute("SELECT nummer FROM recurring_overrides WHERE recurring_id = ?", (rid,)).fetchall()
+        reset = sum(1 for o in rows if fin.is_valid_number(old, o["nummer"]))
+        conn.execute("DELETE FROM recurring_overrides WHERE recurring_id = ?", (rid,))
+    elif (old["beschreibung"], old["kategorie"], old["notiz"], old["betrag_cent"], old["typ"]) != \
+            (description, category, note, amount_cents, kind):
+        rows = conn.execute("SELECT nummer FROM recurring_overrides WHERE recurring_id = ? AND geloescht = 0",
+                            (rid,)).fetchall()
+        reset = sum(1 for o in rows if fin.is_valid_number(old, o["nummer"]))
+        conn.execute("DELETE FROM recurring_overrides WHERE recurring_id = ? AND geloescht = 0", (rid,))
+    conn.execute(
+        "UPDATE recurring SET beschreibung = ?, kategorie = ?, notiz = ?, betrag_cent = ?, typ = ?,"
+        " intervall_monate = ?, tag = ?, start_datum = ?, end_datum = ? WHERE id = ?",
+        (description, category, note, amount_cents, kind, interval_months,
+         int(start_date[8:10]), start_date, end_date, rid),
+    )
+    conn.commit()
+    return reset
+
+
 def _delete_series(conn, rid):
     conn.execute("DELETE FROM recurring_overrides WHERE recurring_id = ?", (rid,))
+    conn.execute("DELETE FROM unterbuchungen WHERE parent_art = 'serie' AND parent_id = ?", (rid,))
     conn.execute("DELETE FROM recurring WHERE id = ?", (rid,))
 
 
@@ -269,14 +372,15 @@ def get_override(conn, rid, number):
 
 
 def _upsert_override(conn, rid, number, deleted, iso_date=None, description=None,
-                     category=None, amount_cents=None, kind=None):
+                     category=None, note=None, amount_cents=None, kind=None):
     conn.execute(
         "INSERT INTO recurring_overrides (recurring_id, nummer, geloescht, datum, beschreibung,"
-        " kategorie, betrag_cent, typ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        " kategorie, notiz, betrag_cent, typ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT (recurring_id, nummer) DO UPDATE SET geloescht = excluded.geloescht,"
         " datum = excluded.datum, beschreibung = excluded.beschreibung,"
-        " kategorie = excluded.kategorie, betrag_cent = excluded.betrag_cent, typ = excluded.typ",
-        (rid, number, int(deleted), iso_date, description, category, amount_cents, kind),
+        " kategorie = excluded.kategorie, notiz = excluded.notiz,"
+        " betrag_cent = excluded.betrag_cent, typ = excluded.typ",
+        (rid, number, int(deleted), iso_date, description, category, note, amount_cents, kind),
     )
 
 
@@ -286,9 +390,13 @@ def _split(conn, r, number) -> int:
     The old series keeps occurrences 0 … number-1; overrides move along.
     """
     new_id = _insert_recurring(
-        conn, r["user_id"], r["beschreibung"], r["kategorie"], r["betrag_cent"], r["typ"],
+        conn, r["user_id"], r["beschreibung"], r["kategorie"], r["notiz"], r["betrag_cent"], r["typ"],
         r["intervall_monate"], r["tag"], fin.occurrence_date(r, number), r["end_datum"],
     )
+    conn.execute(
+        "INSERT INTO unterbuchungen (user_id, parent_art, parent_id, beschreibung, kategorie, notiz, betrag_cent)"
+        " SELECT user_id, 'serie', ?, beschreibung, kategorie, notiz, betrag_cent FROM unterbuchungen"
+        " WHERE parent_art = 'serie' AND parent_id = ?", (new_id, r["id"]))
     conn.execute(
         "UPDATE recurring_overrides SET recurring_id = ?, nummer = nummer - ?"
         " WHERE recurring_id = ? AND nummer >= ?",
@@ -303,7 +411,7 @@ def _is_last(r, number) -> bool:
     return not fin.is_valid_number(r, number + 1)
 
 
-def _apply_to_series(conn, rid, old_date, new_date, description, category, amount_cents, kind):
+def _apply_to_series(conn, rid, old_date, new_date, description, category, note, amount_cents, kind):
     """Applies the change of one occurrence to all occurrences of series `rid`.
 
     If the occurrence's date was moved, all occurrences move the same way:
@@ -319,18 +427,18 @@ def _apply_to_series(conn, rid, old_date, new_date, description, category, amoun
     shifted = {**dict(r), "tag": day, "start_datum": start}
     end = fin.occurrence_date(shifted, count - 1) if count else None
     conn.execute(
-        "UPDATE recurring SET beschreibung = ?, kategorie = ?, betrag_cent = ?, typ = ?,"
+        "UPDATE recurring SET beschreibung = ?, kategorie = ?, notiz = ?, betrag_cent = ?, typ = ?,"
         " tag = ?, start_datum = ?, end_datum = ? WHERE id = ?",
-        (description, category, amount_cents, kind, day, start, end, rid),
+        (description, category, note, amount_cents, kind, day, start, end, rid),
     )
     conn.execute("DELETE FROM recurring_overrides WHERE recurring_id = ? AND geloescht = 0", (rid,))
 
 
-def edit_occurrence(conn, rid, number, scope, iso_date, description, category, amount_cents, kind):
+def edit_occurrence(conn, rid, number, scope, iso_date, description, category, note, amount_cents, kind):
     """Changes occurrence `number` of series `rid` in the chosen scope (see SCOPES)."""
     r = _recurring(conn, rid)
     old_date = fin.occurrence_date(r, number)
-    values = (description, category, amount_cents, kind)
+    values = (description, category, note, amount_cents, kind)
     if scope == "einzeln":
         _upsert_override(conn, rid, number, False, iso_date, *values)
     elif scope == "alle":
@@ -361,6 +469,47 @@ def delete_occurrence(conn, rid, number, scope):
         _delete_series(conn, rid)
     else:
         raise ValueError(f"Unbekannter Umfang: {scope}")
+    conn.commit()
+
+
+# --- Sub-bookings ------------------------------------------------------------------
+
+SUB_LIMIT = 25   # per booking or series
+
+
+def all_subs(conn, uid) -> dict:
+    """All sub-bookings of the user: {("buchung" | "serie", parent id): [rows in input order]}."""
+    result = {}
+    for row in conn.execute("SELECT * FROM unterbuchungen WHERE user_id = ? ORDER BY id", (uid,)):
+        result.setdefault((row["parent_art"], row["parent_id"]), []).append(row)
+    return result
+
+
+def subs_of(conn, uid, art, pid):
+    return conn.execute(
+        "SELECT * FROM unterbuchungen WHERE user_id = ? AND parent_art = ? AND parent_id = ? ORDER BY id",
+        (uid, art, pid)).fetchall()
+
+
+def get_sub(conn, uid, sid):
+    return conn.execute("SELECT * FROM unterbuchungen WHERE id = ? AND user_id = ?", (sid, uid)).fetchone()
+
+
+def add_sub(conn, uid, art, pid, description, category, amount_cents, note=""):
+    conn.execute(
+        "INSERT INTO unterbuchungen (user_id, parent_art, parent_id, beschreibung, kategorie, notiz, betrag_cent)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)", (uid, art, pid, description, category, note, amount_cents))
+    conn.commit()
+
+
+def update_sub(conn, uid, sid, description, category, amount_cents, note=""):
+    conn.execute("UPDATE unterbuchungen SET beschreibung = ?, kategorie = ?, betrag_cent = ?, notiz = ?"
+                 " WHERE id = ? AND user_id = ?", (description, category, amount_cents, note, sid, uid))
+    conn.commit()
+
+
+def delete_sub(conn, uid, sid):
+    conn.execute("DELETE FROM unterbuchungen WHERE id = ? AND user_id = ?", (sid, uid))
     conn.commit()
 
 
@@ -420,5 +569,6 @@ def delete_user_data(conn, uid):
     conn.execute("DELETE FROM recurring_overrides WHERE recurring_id IN"
                  " (SELECT id FROM recurring WHERE user_id = ?)", (uid,))
     conn.execute("DELETE FROM recurring WHERE user_id = ?", (uid,))
+    conn.execute("DELETE FROM unterbuchungen WHERE user_id = ?", (uid,))
     conn.execute("DELETE FROM transactions WHERE user_id = ?", (uid,))
     conn.commit()

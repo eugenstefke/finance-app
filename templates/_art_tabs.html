@@ -1,0 +1,23 @@
+{# Switch between the lists of expenses and income (shown one at a time); remembers the choice #}
+<nav class="tabs tabs-art" id="art-tabs" aria-label="Art">
+  <button type="button" data-art="ausgabe" class="aktiv">Ausgaben ({{ n_expense if n_expense is defined else cat_expenses | length }})</button>
+  <button type="button" data-art="einnahme">Einnahmen ({{ n_income if n_income is defined else cat_income | length }})</button>
+</nav>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var tabs = document.querySelectorAll("#art-tabs button");
+  var blocks = document.querySelectorAll(".auswertung-block[data-art]");
+  var hasExpenses = {{ 'true' if (n_expense if n_expense is defined else cat_expenses) else 'false' }}, hasIncome = {{ 'true' if (n_income if n_income is defined else cat_income) else 'false' }};
+  var art = "ausgabe";
+  try { art = localStorage.getItem("auswertung-art") || "ausgabe"; } catch (e) { /* ignore */ }
+  if (art === "ausgabe" && !hasExpenses && hasIncome) art = "einnahme";
+  if (art === "einnahme" && !hasIncome && hasExpenses) art = "ausgabe";
+  function show(value, remember) {
+    tabs.forEach(function (t) { t.classList.toggle("aktiv", t.dataset.art === value); });
+    blocks.forEach(function (b) { b.hidden = b.dataset.art !== value; });
+    if (remember) { try { localStorage.setItem("auswertung-art", value); } catch (e) { /* ignore */ } }
+  }
+  tabs.forEach(function (t) { t.addEventListener("click", function () { show(t.dataset.art, true); }); });
+  show(art, false);
+});
+</script>

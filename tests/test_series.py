@@ -17,7 +17,7 @@ def conn(tmp_path):
 
 def add_rent(conn, end="2027-06-30", start="2027-01-01", amount=100000, interval=1):
     """Expense 1,000 €, monthly 01.01.–30.06.2027 (6 occurrences, numbers 0–5)."""
-    db.add_recurring(conn, 1, "Miete", "", amount, fin.EXPENSE, interval, start, end)
+    db.add_recurring(conn, 1, "Miete", "", "", amount, fin.EXPENSE, interval, start, end)
     return conn.execute("SELECT max(id) FROM recurring").fetchone()[0]
 
 
@@ -38,7 +38,7 @@ def balance_after(conn, month="2027-08"):
 
 
 def change(conn, rid, number, scope, iso_date, description="Miete neu", amount=120000):
-    db.edit_occurrence(conn, rid, number, scope, iso_date, description, "", amount, fin.EXPENSE)
+    db.edit_occurrence(conn, rid, number, scope, iso_date, description, "", "", amount, fin.EXPENSE)
 
 
 OLD = ("Miete", 100000)
@@ -211,3 +211,129 @@ def test_migration_day_column(tmp_path):
     with db.connect(path) as c:
         assert db.get_recurring(c, 1, 1)["tag"] == 15
         assert db.all_overrides(c, 1) == []
+
+
+# --- Editing a whole series (page "Wiederkehrend") ------------------------------------
+
+def _series_form(**changes):
+    form = {"typ": "ausgabe", "beschreibung": "Fitness", "kategorie": "Sport", "notiz": "", "betrag": "30",
+            "intervall_monate": "1", "start_datum": "2026-01-10", "end_datum": ""}
+    form.update(changes)
+    return form
+
+
+def _make_series(client, **changes):
+    client.post("/wiederkehrend", data=_series_form(**changes))
+
+
+def test_edit_series_page_is_prefilled(client):
+    _make_series(client, notiz="Studio", end_datum="2026-06-10")
+    page = client.get("/wiederkehrend/1/bearbeiten").get_data(as_text=True)
+    assert 'value="Fitness"' in page and 'value="Sport"' in page and 'value="Studio"' in page
+    assert 'value="30,00"' in page and 'value="2026-01-10"' in page and 'value="2026-06-10"' in page
+    assert "Enddatum entfernen" in page
+    assert client.get("/wiederkehrend/99/bearbeiten").status_code == 404
+
+
+def test_series_unlimited_to_limited_and_back(client):
+    _make_series(client)
+    with db.connect() as conn:
+        assert db.get_recurring(conn, 1, 1)["end_datum"] is None
+
+    r = client.post("/wiederkehrend/1/bearbeiten", data=_series_form(end_datum="2026-04-10"), follow_redirects=True)
+    assert "„Fitness“ aktualisiert." in r.get_data(as_text=True)
+    with db.connect() as conn:
+        assert db.get_recurring(conn, 1, 1)["end_datum"] == "2026-04-10"
+    assert "Fitness" not in client.get("/monat/2026-05").get_data(as_text=True)   # series ends in April
+
+    # End one month too early -> move it back, or remove it altogether
+    client.post("/wiederkehrend/1/bearbeiten", data=_series_form(end_datum="2026-05-10"))
+    assert "Fitness" in client.get("/monat/2026-05").get_data(as_text=True)
+    client.post("/wiederkehrend/1/bearbeiten", data=_series_form(end_datum=""))
+    with db.connect() as conn:
+        assert db.get_recurring(conn, 1, 1)["end_datum"] is None
+    assert "Fitness" in client.get("/monat/2026-11").get_data(as_text=True)
+
+
+def test_series_changing_fields_updates_everything(client):
+    _make_series(client)
+    client.post("/wiederkehrend/1/bearbeiten", data=_series_form(
+        typ="einnahme", beschreibung="Zuschuss", kategorie="Arbeit", notiz="neu", betrag="45,50",
+        intervall_monate="3", start_datum="2026-02-20"))
+    with db.connect() as conn:
+        s = db.get_recurring(conn, 1, 1)
+        assert (s["typ"], s["beschreibung"], s["kategorie"], s["notiz"], s["betrag_cent"]) == \
+            ("einnahme", "Zuschuss", "Arbeit", "neu", 4550)
+        assert (s["intervall_monate"], s["start_datum"], s["tag"]) == (3, "2026-02-20", 20)
+    assert "Zuschuss" in client.get("/monat/2026-05").get_data(as_text=True)   # Feb, May, Aug, Nov
+    assert "Zuschuss" not in client.get("/monat/2026-04").get_data(as_text=True)
+
+
+def _series_with_overrides(client):
+    """Series Jan-Dec; occurrence 1 (Feb) changed to 99, occurrence 2 (Mar) deleted."""
+    _make_series(client, end_datum="2026-12-10")
+    client.post("/serie/1/1", data={"typ": "ausgabe", "datum": "2026-02-10", "beschreibung": "Fitness",
+                                    "kategorie": "Sport", "notiz": "", "betrag": "99", "umfang": "einzeln"})
+    client.post("/serie/1/2", data={"aktion": "loeschen", "umfang": "einzeln"})
+    with db.connect() as conn:
+        assert len(db.all_overrides(conn, 1)) == 2
+
+
+def test_series_end_date_only_keeps_individual_changes(client):
+    _series_with_overrides(client)
+    r = client.post("/wiederkehrend/1/bearbeiten", data=_series_form(end_datum="2026-11-10"), follow_redirects=True)
+    assert "zurückgesetzt" not in r.get_data(as_text=True)
+    with db.connect() as conn:
+        assert len(db.all_overrides(conn, 1)) == 2
+    assert "99,00 €" in client.get("/monat/2026-02").get_data(as_text=True)
+
+
+def test_series_changed_values_reset_changed_but_keep_deleted(client):
+    _series_with_overrides(client)
+    r = client.post("/wiederkehrend/1/bearbeiten", data=_series_form(betrag="40", end_datum="2026-12-10"),
+                    follow_redirects=True)
+    assert "1 einzeln geänderte oder gelöschte Termine wurden dabei zurückgesetzt" in r.get_data(as_text=True)
+    with db.connect() as conn:
+        left = db.all_overrides(conn, 1)
+        assert [(o["nummer"], o["geloescht"]) for o in left] == [(2, 1)]   # only the deleted one remains
+    assert "40,00 €" in client.get("/monat/2026-02").get_data(as_text=True)
+    assert "Fitness" not in client.get("/monat/2026-03").get_data(as_text=True)
+
+
+def test_series_changed_rhythm_resets_all_individual_changes(client):
+    _series_with_overrides(client)
+    r = client.post("/wiederkehrend/1/bearbeiten", data=_series_form(intervall_monate="3", end_datum="2026-12-10"),
+                    follow_redirects=True)
+    assert "2 einzeln geänderte oder gelöschte Termine wurden dabei zurückgesetzt" in r.get_data(as_text=True)
+    with db.connect() as conn:
+        assert db.all_overrides(conn, 1) == []
+
+
+def test_series_edit_invalid_input_changes_nothing(client):
+    _make_series(client)
+    r = client.post("/wiederkehrend/1/bearbeiten", data=_series_form(end_datum="2025-12-31"), follow_redirects=True)
+    assert "Das Enddatum darf nicht vor dem Startdatum liegen." in r.get_data(as_text=True)
+    r = client.post("/wiederkehrend/1/bearbeiten", data=_series_form(betrag="abc"), follow_redirects=True)
+    assert r.status_code == 200
+    with db.connect() as conn:
+        s = db.get_recurring(conn, 1, 1)
+        assert (s["end_datum"], s["betrag_cent"]) == (None, 3000)
+
+
+def test_series_edit_returns_to_the_matching_list(client):
+    _make_series(client)
+    r = client.post("/wiederkehrend/1/bearbeiten", data=_series_form(end_datum="2026-06-10", zeitraum="unbegrenzt"))
+    assert r.headers["Location"].endswith("/wiederkehrend/begrenzt")   # now it belongs to the limited list
+    page = client.get("/wiederkehrend/begrenzt").get_data(as_text=True)
+    assert "/wiederkehrend/1/zahlungen?zeitraum=begrenzt" in page
+    assert "/wiederkehrend/1/zahlungen?zeitraum=begrenzt" in page and "beenden" not in page   # no end/delete in the overview
+    assert "/wiederkehrend/1/bearbeiten?zeitraum=begrenzt" in client.get("/wiederkehrend/1/zahlungen?zeitraum=begrenzt").get_data(as_text=True)
+    r = client.post("/wiederkehrend/1/bearbeiten", data=_series_form(zeitraum="begrenzt"))
+    assert r.headers["Location"].endswith("/wiederkehrend/unbegrenzt")
+
+
+def test_series_payments_rows_have_edit_delete_end(client):
+    _make_series(client)
+    page = client.get("/wiederkehrend/1/zahlungen").get_data(as_text=True)
+    assert 'action="/serie/1/0"' in page and 'action="/wiederkehrend/1/beenden"' in page
+    assert 'action="/wiederkehrend/1/loeschen"' in page            # whole series

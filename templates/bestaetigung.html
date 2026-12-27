@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Achtung · Finanzen{% endblock %}
+
+{# Safety question: the booking changes yesterday or earlier and with it the account balance of today.
+   "Ja" sends the same form again (bestaetigt=1); "Nein" goes back without saving anything. #}
+{% block content %}
+<div class="bestaetigung" role="alertdialog" aria-labelledby="warn-titel" aria-describedby="warn-text">
+  <div class="bestaetigung-karte">
+    <h1 id="warn-titel" class="warn-titel">Achtung</h1>
+    <p id="warn-text">Die getätigte Buchung verändert den aktuellen Kontostand.</p>
+    <div class="detail-karte warn-zeilen">
+      <div class="detail-zeile"><span class="label">Buchung</span><span class="wert">{{ what }}</span></div>
+      <div class="detail-zeile"><span class="label">{{ label }}</span><span class="wert {{ 'plus' if change > 0 else 'minus' }}">{{ '+' if change > 0 else '−' }}{{ change | abs | eur }}</span></div>
+      <div class="detail-zeile"><span class="label">Kontostand heute</span><span class="wert">{{ before | eur }} → {{ after | eur }}</span></div>
+    </div>
+    <form method="post" action="{{ action_url }}">
+      {{ csrf_field() }}
+      {% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <input type="hidden" name="bestaetigt" value="1">
+      <div class="knopf-spalte">
+        <button type="submit" class="btn primaer knopf-gross" autofocus>Ja, Buchung durchführen</button>
+        <a class="btn knopf-gross" href="{{ url_for('index') }}" onclick="if (history.length > 1) { history.back(); return false; }">Nein, Buchung nicht durchführen</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,36 +1,48 @@
 {% extends "base.html" %}
+{% from "_category_field.html" import category_field with context %}
+{% from "_icons.html" import arrow_left %}
 {% block title %}Neue {{ 'Einnahme' if kind == 'einnahme' else 'Ausgabe' }} · Finanzen{% endblock %}
 
 {% block content %}
-<section class="karte neu-seite">
-  <h2>Neue {{ 'Einnahme' if kind == 'einnahme' else 'Ausgabe' }}</h2>
-  <form method="post" action="{{ url_for('new_transaction') }}" class="formular senkrecht neu-formular">
+<p class="zurueck-leiste"><a class="btn klein zurueck" href="{{ url_for('show_month', month=back_month) }}">{{ arrow_left() }} Zurück</a></p>
+<h1 class="seitentitel" id="neu-titel">Neue {{ 'Einnahme' if kind == 'einnahme' else 'Ausgabe' }}</h1>
+<form method="post" action="{{ url_for('new_transaction') }}" class="formular senkrecht neu-formular formular-seite">
     {{ csrf_field() }}
-    <input type="hidden" name="typ" value="{{ kind }}">
-    <label class="feld" id="datum-feld">Datum
-      <input type="date" name="datum" id="datum" value="{{ form.get('datum', default_date) }}" required>
+    <div class="typwahl">
+      <div class="segment" role="radiogroup" aria-label="Art der Buchung">
+        <label><input type="radio" name="typ" value="ausgabe" {{ 'checked' if kind == 'ausgabe' }}><span>Ausgabe</span></label>
+        <label><input type="radio" name="typ" value="einnahme" {{ 'checked' if kind == 'einnahme' }}><span>Einnahme</span></label>
+      </div>
+    </div>
+    <label class="feld betrag-gross">Betrag
+      <input type="text" name="betrag" value="{{ form.get('betrag', '') }}" placeholder="0,00" inputmode="decimal" required autofocus>
     </label>
-    <label class="feld">Beschreibung
-      <input type="text" name="beschreibung" value="{{ form.get('beschreibung', '') }}" placeholder="z.B. {{ 'Gehalt' if kind == 'einnahme' else 'Einkauf' }}" required autofocus>
-    </label>
-    <label class="feld">Kategorie (optional)
-      <input type="text" name="kategorie" value="{{ form.get('kategorie', '') }}">
-    </label>
-    <label class="feld">Betrag
-      <input type="text" name="betrag" value="{{ form.get('betrag', '') }}" placeholder="z.B. 49,90" inputmode="decimal" required>
-    </label>
-    <label class="schalter"><input type="checkbox" role="switch" name="wiederkehrend" value="1" id="wk-check"><span class="schalter-bahn"></span> Wiederkehrende Buchung</label>
+    <section class="karte feldgruppe">
+      <label class="feld" id="datum-feld">Datum
+        <input type="date" name="datum" id="datum" value="{{ form.get('datum', default_date) }}" required>
+      </label>
+      <label class="feld">Beschreibung
+        <input type="text" name="beschreibung" value="{{ form.get('beschreibung', '') }}" placeholder="z.B. {{ 'Gehalt' if kind == 'einnahme' else 'Einkauf' }}" required>
+      </label>
+      <label class="feld">Kategorie (optional)
+        {{ category_field(form.get('kategorie', '')) }}
+      </label>
+      <label class="feld">Notiz (optional)
+        <input type="text" name="notiz" value="{{ form.get('notiz', '') }}" placeholder="z.B. Kassenbon, Referenz …">
+      </label>
+    </section>
+    <label class="schalter"><input type="checkbox" role="switch" name="wiederkehrend" value="1" id="wk-check"><span class="schalter-bahn"></span> Dauerauftrag</label>
     <p class="wk-info" id="wk-info" hidden>
       <span id="wk-text"></span>
       <button type="button" class="link" id="wk-aendern">ändern</button>
     </p>
-    <div class="knopfreihe">
-      <button type="submit" class="btn primaer">Speichern</button>
-      <a class="btn" href="{{ url_for('show_month', month=back_month) }}">Abbrechen</a>
+    <div class="knopf-spalte">
+      <button type="submit" class="btn primaer knopf-gross">Speichern</button>
+      <a class="btn knopf-gross" href="{{ url_for('show_month', month=back_month) }}">Abbrechen</a>
     </div>
 
     <dialog id="wk-dialog" class="fenster">
-      <h3>Wiederkehrende Buchung</h3>
+      <h3>Dauerauftrag</h3>
       <label class="feld">Rhythmus
         <select name="intervall_monate" id="wk-rhythmus">
           {% for months, label in RHYTHMS.items() %}
@@ -52,7 +64,26 @@
       </div>
     </dialog>
   </form>
-</section>
+
+<script>
+// A click anywhere in a date field opens the calendar (not only on the small calendar icon)
+document.querySelectorAll("input[type=date]").forEach(field => field.addEventListener("click", () => {
+  try { field.showPicker(); } catch (e) { /* browser without showPicker, or calendar already open */ }
+}));
+</script>
+
+<script>
+// Switch between expense and income: heading and example text follow
+(() => {
+  const heading = document.getElementById("neu-titel"), description = document.querySelector("input[name=beschreibung]");
+  document.querySelectorAll("input[name=typ]").forEach(radio => radio.addEventListener("change", () => {
+    const income = radio.value === "einnahme";
+    heading.textContent = "Neue " + (income ? "Einnahme" : "Ausgabe");
+    document.title = document.title.replace(/Neue (Einnahme|Ausgabe)/, "Neue " + (income ? "Einnahme" : "Ausgabe"));
+    description.placeholder = "z.B. " + (income ? "Gehalt" : "Einkauf");
+  }));
+})();
+</script>
 
 <script>
 (() => {

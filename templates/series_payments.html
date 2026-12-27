@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_icons.html" import back_to_month, arrow_left, pencil, trash, chevron_left, chevron_right %}
+{% block title %}{{ series.beschreibung }} · Zahlungen · Finanzen{% endblock %}
+
+{% block content %}
+{% set back_url = url_for('recurring_by_period', period=period) if period else url_for('recurring') %}
+<p class="zurueck-leiste">
+  {{ back_to_month() }}
+  <a href="{{ back_url }}" class="btn klein zurueck">{{ arrow_left() }} Zurück zur Liste</a>
+</p>
+<h1>{{ series.beschreibung }}</h1>
+<p class="gedimmt">
+  {% if series.kategorie %}{{ series.kategorie }} · {% endif %}{{ series.intervall_monate | rhythm }} ·
+  {{ series.start_datum | date }} – {{ series.end_datum | date if series.end_datum else 'unbegrenzt' }}
+  · <a href="{{ url_for('edit_series', rid=series.id, zeitraum=period) }}">Serie bearbeiten</a>
+  ·
+  <form method="post" action="{{ url_for('delete_recurring', rid=series.id) }}" class="inline"
+        {% if series.start_datum >= today %}onsubmit="return confirm('Die ganze Serie komplett löschen? Sie verschwindet dann auch aus allen vergangenen Monaten.')"{% else %}data-bestaetigen="Die ganze Serie komplett löschen? Sie verschwindet dann auch aus allen vergangenen Monaten."{% endif %}>
+    {{ csrf_field() }}{% if period %}<input type="hidden" name="zeitraum" value="{{ period }}">{% endif %}
+    <button type="submit" class="link gefahr">Serie löschen</button>
+  </form>
+</p>
+
+
+{% if year %}
+<section class="kacheln">
+  <div class="kachel">
+    <span class="label jahr-wechsel">
+      {% if prev_year %}<a class="pfeil" href="{{ url_for('series_payments', rid=series.id, zeitraum=period, jahr=prev_year) }}" title="Vorjahr" aria-label="Vorjahr">{{ chevron_left() }}</a>{% endif %}
+      <span>{{ year }}</span>
+      {% if next_year %}<a class="pfeil" href="{{ url_for('series_payments', rid=series.id, zeitraum=period, jahr=next_year) }}" title="Nächstes Jahr" aria-label="Nächstes Jahr">{{ chevron_right() }}</a>{% endif %}
+    </span>
+    <span class="wert">{{ total | abs | eur }}</span>
+  </div>
+</section>
+{% else %}
+<section class="kacheln">
+  <div class="kachel">
+    <span class="label">Bereits gezahlt ({{ past_count }})</span>
+    <span class="wert">{{ total_past | abs | eur }}</span>
+  </div>
+  <div class="kachel">
+    <span class="label">Noch offen ({{ payments | length - past_count }})</span>
+    <span class="wert {{ 'plus' if total_open >= 0 else 'minus' }}">{{ '+' if total_open >= 0 else '−' }} {{ total_open | abs | eur }}</span>
+  </div>
+  <div class="kachel">
+    <span class="label">Gesamtsumme</span>
+    <span class="wert">{{ total | abs | eur }}</span>
+  </div>
+</section>
+{% endif %}
+
+<section class="karte">
+  <h2>Zahlungen{% if year %} {{ year }}{% endif %} ({{ payments | length }}{% if planned and planned != payments | length %} von {{ planned }} geplant{% endif %})</h2>
+  {% if year %}<p class="gedimmt klein">Ohne Enddatum: alle Zahlungen des laufenden Jahres, auch Einzelbuchungen und weitere Daueraufträge (auch beendete) mit demselben Namen und derselben Notiz.</p>{% endif %}
+  {% if planned and planned != payments | length %}
+    <p class="gedimmt klein">{{ planned - payments | length }} einzeln gelöschte Termine werden nicht aufgeführt.</p>
+  {% endif %}
+  {% if not payments %}
+    <p class="gedimmt">Keine Zahlungen.</p>
+  {% else %}
+  <table class="liste anstehend">
+    {% for item in payments %}
+    <tr class="{{ 'vergangen' if item.datum < today }}">
+      <td class="nr gedimmt">{{ loop.index }}.</td>
+      <td>{{ item.datum | day_name }} {{ item.datum[:4] }}</td>
+      <td>{{ item.beschreibung }}<span class="gedimmt klein">{% if item.datum < today %} · bezahlt{% endif %}{% if item.is_single %} · Einzelbuchung{% elif item.id != series.id %} · weiterer Dauerauftrag{% endif %}{% if item.is_changed %} · einzeln geändert{% endif %}</span></td>
+      <td class="rechts"><span class="betrag {{ 'plus' if item.typ == 'einnahme' else 'minus' }}">{{ '+' if item.typ == 'einnahme' else '−' }} {{ item.betrag_cent | eur }}</span></td>
+      <td class="aktionen">
+        {% set back = request.full_path.rstrip('?') %}
+        {% if item.is_single %}
+        <a class="icon-btn" href="{{ url_for('edit_transaction', tid=item.id, zurueck=back) }}" title="Buchung bearbeiten" aria-label="Buchung bearbeiten">{{ pencil() }}</a>
+        <form method="post" action="{{ url_for('delete_transaction', tid=item.id) }}" class="inline"
+              {% if item.datum >= today %}onsubmit="return confirm('Diese Buchung löschen?')"{% else %}data-bestaetigen="Diese Buchung löschen?"{% endif %}>
+          {{ csrf_field() }}
+          <button type="submit" class="link gefahr icon-btn" title="Buchung löschen" aria-label="Buchung löschen">{{ trash() }}</button>
+        </form>
+        {% else %}
+        <a class="icon-btn" href="{{ url_for('edit_occurrence', rid=item.id, number=item.number, zurueck=back) }}" title="Diesen Termin bearbeiten" aria-label="Diesen Termin bearbeiten">{{ pencil() }}</a>
+        <form method="post" action="{{ url_for('edit_occurrence', rid=item.id, number=item.number) }}" class="inline"
+              {% if item.datum >= today %}onsubmit="return confirm('Nur diesen Termin löschen?')"{% else %}data-bestaetigen="Nur diesen Termin löschen?"{% endif %}>
+          {{ csrf_field() }}
+          <input type="hidden" name="aktion" value="loeschen"><input type="hidden" name="umfang" value="einzeln">
+          <input type="hidden" name="zurueck" value="{{ back }}">
+          <button type="submit" class="link gefahr icon-btn" title="Nur diesen Termin löschen" aria-label="Nur diesen Termin löschen">{{ trash() }}</button>
+        </form>
+        {% if item.end_datum != item.datum %}
+        <form method="post" action="{{ url_for('end_recurring', rid=item.id) }}" class="inline"
+              onsubmit="return confirm('Dauerauftrag mit diesem Termin beenden? Spätere Termine entfallen.')">
+          {{ csrf_field() }}
+          <input type="hidden" name="end_datum" value="{{ item.datum }}">
+          {% if period %}<input type="hidden" name="zeitraum" value="{{ period }}">{% endif %}
+          <button type="submit" class="link" title="Dauerauftrag mit diesem Termin beenden">beenden</button>
+        </form>
+        {% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

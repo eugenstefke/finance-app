@@ -1,0 +1,16 @@
+{% from "_icons.html" import chevron_right %}
+{# List of recurring series as cards; `period` ("begrenzt"/"unbegrenzt") brings links back to that page. #}
+{% macro recurring_table(series_list, today, period=None) %}
+  <div class="tageskarte serienliste">
+    {% for r in series_list %}
+      <a class="eintrag" href="{{ url_for('series_payments', rid=r.id, zeitraum=period) }}" draggable="false">
+        <span class="eintrag-text">
+          <span class="beschreibung">{{ r.beschreibung }}</span>
+          <span class="eintrag-zusatz">{% if r.kategorie %}{{ r.kategorie }} · {% endif %}{{ r.intervall_monate | rhythm }} · {{ r.start_datum | date }} – {{ r.end_datum | date if r.end_datum else 'unbegrenzt' }}{% if r.end_datum %} · {{ r | occurrence_count }} Buchungen{% endif %}</span>
+        </span>
+        <span class="betrag {{ 'plus' if r.typ == 'einnahme' else 'minus' }}">{{ '+' if r.typ == 'einnahme' else '−' }}{{ r.betrag_cent | eur }}</span>
+        <span class="eintrag-pfeil">{{ chevron_right() }}</span>
+      </a>
+    {% endfor %}
+  </div>
+{% endmacro %}

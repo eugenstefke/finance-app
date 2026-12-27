@@ -92,7 +92,9 @@ Beim Umstieg auf mehrere Konten gehören alle bisherigen Buchungen deinem bisher
 
 ## Datensicherung
 
-Alle Daten stecken in `/home/BENUTZER/finanz-app/finanzen.db`. Regelmäßig im Reiter *Files* herunterladen.
+Alle Daten stecken in `/home/BENUTZER/finanz-app/finanzen.db`. Regelmäßig im Reiter *Files* herunterladen
+und mit Datum im Namen aufheben. Die App speichert keinen Änderungsverlauf, nur eine Kopie bringt einen
+früheren Stand zurück. Die Datenbank auf PythonAnywhere ist getrennt von der auf deinem PC.
 
 ## Wenn etwas nicht geht
 
